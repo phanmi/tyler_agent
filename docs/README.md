@@ -12,6 +12,7 @@ How to set up, run and change the project. Start here.
 |---|---|
 | [Developer guide](guides/DEVELOPMENT.md) | Running from source, the architecture, the repository layout, the HTTP API, configuration, testing, release versions and troubleshooting. |
 | [Install prerequisites (Windows)](guides/SETUP.md) | Installing the tools the project needs, for a first Java or React project, and getting an API key. |
+| [Serve Tyler to a phone](guides/PHONE_DEVELOPMENT.md) | Serving the app from the development machine to a real phone over HTTPS, and installing and removing Caddy's root certificate on an iPhone and on an Android phone. |
 
 ## Standards
 
@@ -52,6 +53,7 @@ The plan and the dated record of one large piece of work. A record says what was
 |---|---|
 | [Agent migration](records/AGENT_MIGRATION.md) | Moving the agent from Java to Python. |
 | [Verification overhaul](records/VERIFICATION_OVERHAUL.md) | Splitting food verification into separate checks (issue #113). |
+| [Phone frontend](records/PHONE_FRONTEND.md) | Running the frontend on iPhone and Android as a home-screen web app (issue #123). |
 
 ## Evals
 

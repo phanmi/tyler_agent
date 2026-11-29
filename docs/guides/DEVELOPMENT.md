@@ -90,6 +90,17 @@ npm run electron
 
 Electron loads the built frontend and starts the backend automatically. Rebuild the frontend after changing its source before launching Electron again. Closing the application terminates its backend child process.
 
+### Serving to a phone
+
+`npm run phone` serves the built frontend over HTTPS, so that a phone on the same network can open it. It needs Caddy on `PATH` and two variables:
+
+- **`TYLER_ACCESS_TOKEN`** is the token a phone signs in with. It is the same on every start, because a phone stays signed in with it.
+- **`TYLER_SITE_HOST`** is the name or the IP address that the phone uses to reach this machine.
+
+The command builds the frontend, starts the backend, and starts Caddy with [caddy/Caddyfile.development](../../caddy/Caddyfile.development). Caddy signs the certificate with a certificate authority of its own, so a browser trusts the page only where that authority's root certificate is installed. Starting Caddy installs it nowhere.
+
+The [phone guide](PHONE_DEVELOPMENT.md) has every step: installing Caddy, making the token, choosing the address, starting, and putting the root certificate on an iPhone or an Android phone and removing it again.
+
 ### Backend only
 
 From the repository root:
@@ -145,7 +156,7 @@ tyler_agent/
 │  ├─ dao/                        # SQLite persistence
 │  ├─ model/                      # Application data records
 │  ├─ filesandbox/                # Workspace file access
-│  ├─ filter/                     # Request tracing
+│  ├─ filter/                     # Request tracing and the access token
 │  └─ exceptionHandler/           # HTTP error handling
 ├─ src/main/resources/
 │  ├─ application.yml             # Application defaults
@@ -156,28 +167,31 @@ tyler_agent/
 │  ├─ src/tyler_agent/             # Python agent, provider, tools, and protocol
 │  ├─ tests/                       # Python tests and helpers
 │  └─ uv.lock                      # Locked Python dependencies
+├─ caddy/                         # Caddy rules for serving the page, and the development Caddyfile
 ├─ frontend/
 │  ├─ electron/                   # Main process and preload bridge
 │  ├─ tests/                      # UI, Electron, and script tests
-│  ├─ scripts/                    # Development and version synchronization
+│  ├─ scripts/                    # Development launcher and version synchronization
 │  ├─ src/components/
 │  │  ├─ chat/                   # MessageBubble and MessageInput
 │  │  ├─ food/                   # FoodCalendar
 │  │  ├─ workout/                # WorkoutPage
 │  │  ├─ settings/               # SettingsPage, UserInfoForm, provider/key/model forms, their hooks
 │  │  ├─ layout/                 # Sidebar and TitleBar
+│  │  ├─ session/                # SessionGate, TokenScreen and SignOutCard for a served page
 │  │  └─ common/                 # Shared ConfirmDialog
 │  ├─ src/styles/                 # Shared theme and page styles
 │  ├─ src/api.ts                  # HTTP client
+│  ├─ src/startup.ts              # The three ways the page is started
 │  ├─ src/types.ts                # Frontend data contracts
 │  └─ src/App.tsx                 # Application shell and view state
 ├─ resources/runtime/             # Local Java runtime for packaging; ignored by Git
 └─ pom.xml
 ```
 
-`App` owns navigation between Chat, Workouts, and Settings. Chat includes the collapsible food calendar. `WorkoutPage` owns date selection, plan previews, and the saved-exercise editor. `api.ts` handles HTTP requests. Electron uses a preload bridge for the backend address and custom window controls, with context isolation enabled and renderer Node integration disabled.
+`App` owns navigation between Chat, Workouts, and Settings. Chat includes the collapsible food calendar. `WorkoutPage` owns date selection, plan previews, and the saved-exercise editor. `api.ts` handles HTTP requests. `startup.ts` names the three ways the page is started, as the desktop app, in browser development, or served by a web server, and gives only the desktop app a backend address and a token. `SessionGate` decides what the page shows: a served page that is not signed in gets the token screen in place of `App`, and the other two ways of starting always get `App`. Electron uses a preload bridge for the backend address and custom window controls, with context isolation enabled and renderer Node integration disabled.
 
-CSS lives in `frontend/src/styles/`: `tokens.css` defines shared design values; `theme.css` supplies base and component styles; `layout.css` arranges the application shell; `chat.css` and `workout.css` style their respective pages, and `settings.css` the provider settings card.
+CSS lives in `frontend/src/styles/`: `tokens.css` defines shared design values; `theme.css` supplies base and component styles; `layout.css` arranges the application shell; `chat.css` and `workout.css` style their respective pages, `settings.css` the provider settings card, and `session.css` the token screen and the sign-out card.
 
 ## Agent tools and workout persistence
 
@@ -202,7 +216,7 @@ The calendar calls the plan service's `previewPlan` method through `GET /api/wor
 
 ## HTTP API
 
-All routes use the running backend's assigned address. When an access token is configured, every `/api` request must send it in the `X-Tyler-Token` header (see [Networking and desktop startup](#networking-and-desktop-startup)). JSON errors generally contain an `error` field. Invalid bodies and validation failures return HTTP 400; database failures return HTTP 500.
+All routes use the running backend's assigned address. When an access token is configured, every `/api` request must carry it, in the `X-Tyler-Token` header or in the cookie that `POST /api/session` sets (see [Networking and desktop startup](#networking-and-desktop-startup)). JSON errors generally contain an `error` field. Invalid bodies and validation failures return HTTP 400; database failures return HTTP 500. A request without a valid access token gets HTTP 401 with the header `WWW-Authenticate: TylerToken`. No other 401 carries that header: a chat request gets a plain 401 when the model provider rejects its API key.
 
 | Method | Route | Purpose |
 |---|---|---|
@@ -223,6 +237,8 @@ All routes use the running backend's assigned address. When an access token is c
 | POST | `/api/workouts` | Save a workout; return its ID and data with HTTP 201. |
 | PUT | `/api/workouts/{id}` | Update a workout; return HTTP 404 if it does not exist. |
 | DELETE | `/api/workouts/{id}` | Delete a workout; return HTTP 204, or HTTP 404 if missing. |
+| POST | `/api/session` | Sign a browser in. The request carries the access token in `X-Tyler-Token`, and the answer is HTTP 204 with the `__Host-tyler-token` cookie, which holds the token: `HttpOnly`, `Secure`, `SameSite=Strict`, for 90 days. A wrong or missing token gets the usual HTTP 401 and no cookie. With no access token configured, no cookie is set. |
+| DELETE | `/api/session` | Sign a browser out: return HTTP 204 and expire that cookie. |
 
 Workout create and update requests use this shape:
 
@@ -252,7 +268,7 @@ Defaults are in [application.yml](../../src/main/resources/application.yml). The
 | `llm.deepseek.key-file-path` | `DEEPSEEK_KEY_FILE_PATH` | `deepseek-key.txt` |
 | `llm.settings-file-path` | `LLM_SETTINGS_FILE_PATH` | `llm-settings.json` |
 | `agent.workspace-dir` | `AGENT_WORKSPACE_DIR` | Default workspace above |
-| `agent.access-token` | `TYLER_ACCESS_TOKEN` | Unset (set per launch by Electron and `npm run dev`; required on a non-loopback address) |
+| `agent.access-token` | `TYLER_ACCESS_TOKEN` | Unset (set per launch by Electron and `npm run dev`; `npm run phone` passes on the developer's own; required on a non-loopback address) |
 | `userinfo.file-path` | `USERINFO_FILE_PATH` | `userinfo.json` |
 | `chat.history-file-path` | `CHAT_HISTORY_FILE_PATH` | `chat-history.json` |
 | `chat.max-messages` | `CHAT_MAX_MESSAGES` | `20` |
@@ -300,9 +316,38 @@ The in-memory food decorator was removed because no measured performance need ju
 
 The backend binds to `127.0.0.1` and asks the OS for an available port. Vite also binds to loopback, prefers port 5173 during development, and selects another port when it is occupied. No backend process needs to claim port 8080.
 
-Electron and the combined development launcher start their own backend child process. A startup message containing a per-process nonce identifies the child's assigned port. Browser development uses Vite's same-origin `/api` proxy; packaged Electron receives the backend address through the preload bridge before React mounts.
+Electron and the combined development launcher start their own backend child process. A startup message containing a per-process nonce identifies the child's assigned port. Browser development uses Vite's same-origin `/api` proxy; packaged Electron receives the backend address through the preload bridge before React mounts. A built page that a web server serves on the API's own origin is given nothing: it calls its own origin, as browser development does, and relies on the sign-in cookie described below.
 
-CORS allows the Electron file origin (`null`) for `/api/**` without credentials. Loopback binding limits network exposure, but neither loopback binding nor CORS authenticates other callers: other programs, sandboxed web pages (which also send `Origin: null`), and DNS-rebinding pages can reach the port. The launcher (Electron or `npm run dev`) therefore generates a random 64-character token for each backend process and passes it in `TYLER_ACCESS_TOKEN`. Every request must send it in the `X-Tyler-Token` header, or the backend answers 401 before any controller runs; CORS preflights pass without it. The check covers every path, not only `/api`, so routing aliases such as `/api;x/...` or percent-encoded paths cannot skip it, and a 401 sent to the Electron window carries the CORS header so the window sees the 401 rather than a network error. Electron hands the token only to its own window through the preload bridge, and in browser development the Vite proxy adds it, so the page never holds it. Because the proxy adds the token to whatever it forwards, any local program that can reach the Vite dev or preview server gets authenticated access while it runs; only use those modes on a machine you trust. Packaged and `npm run electron` builds are not affected. A backend started by hand without the variable leaves the API open and logs a startup warning, but only on a loopback address: bound to any other address it refuses to start, so a missing token cannot expose the API to the network. A malformed value always stops startup. The token is never logged. It does not protect against software running as the same user, which can already read the workspace files.
+CORS allows the Electron file origin (`null`) for `/api/**` without credentials. Loopback binding limits network exposure, but neither loopback binding nor CORS authenticates other callers: other programs, sandboxed web pages (which also send `Origin: null`), and DNS-rebinding pages can reach the port. The launcher (Electron or `npm run dev`) therefore generates a random 64-character token for each backend process and passes it in `TYLER_ACCESS_TOKEN`. Every request must carry it, in the `X-Tyler-Token` header or in the sign-in cookie described below, or the backend answers 401 before any controller runs; CORS preflights pass without it. The check covers every path, not only `/api`, so routing aliases such as `/api;x/...` or percent-encoded paths cannot skip it, and a 401 sent to the Electron window carries the CORS header so the window sees the 401 rather than a network error. Electron hands the token only to its own window through the preload bridge, and in browser development the Vite proxy adds it, so the page never holds it. Because the proxy adds the token to whatever it forwards, any local program that can reach the Vite dev or preview server gets authenticated access while it runs; only use those modes on a machine you trust. Packaged and `npm run electron` builds are not affected. A backend started by hand without the variable leaves the API open and logs a startup warning, but only on a loopback address: bound to any other address it refuses to start, so a missing token cannot expose the API to the network. A malformed value always stops startup. The token is never logged. It does not protect against software running as the same user, which can already read the workspace files.
+
+A page that a web server serves from the API's own origin has no launcher to hand it the token, and nowhere to keep one that its scripts cannot read. It sends the token once, in `X-Tyler-Token`, to `POST /api/session`. The backend answers with the `__Host-tyler-token` cookie, which holds the token and is `HttpOnly`, `Secure` and `SameSite=Strict`. After that the backend accepts the cookie in place of the header, under these rules:
+
+- **The header decides when it is sent.** A request with a wrong `X-Tyler-Token` gets 401 even if it carries the cookie.
+- **The request must come from the server's own page.** A browser attaches a cookie on its own, also to a request that another website started. So the browser's `Sec-Fetch-Site` header must say `same-origin`. A browser that does not send that header must name the server in `Origin`, as `https://` followed by the request's `Host`. A request with neither header passes: it is such a browser's plain read, whose answer another website cannot see, or a caller that is not a browser.
+- **A refused cookie request gets the same 401** as a request with no token, and the log says that the cookie did not come from the server's own page.
+- **Every accepted cookie request sets the cookie again** for 90 days, so only a browser left unused for 90 days has to sign in again. `DELETE /api/session` expires it.
+
+The desktop app and `npm run dev` use the header and never get a cookie. With no access token configured, the cookie is neither set nor read.
+
+A reverse proxy in front of the backend has to do two things for a served page:
+
+- **Pass the browser's `Host` header on unchanged,** because the `Origin` rule compares against it.
+- **Tell the backend the page's scheme, host and port,** in `X-Forwarded-Proto`, `X-Forwarded-Host` and `X-Forwarded-Port`. The backend behind the proxy is started with `server.forward-headers-strategy=native` and believes these headers from a private or loopback address. The proxy speaks plain HTTP to the backend, so without them the backend takes the page for `http://`, and its CORS handling refuses the page's own sign-in and writes with 403. No other start of the backend gets that setting.
+
+The files in [caddy/](../../caddy) are that proxy, for Caddy:
+
+- **`site.caddy`** serves the built frontend and passes `/api/*` to the backend. Caddy sets the forwarded scheme and host itself. It does not set the port, and would pass on one that a client sends, so this file sets it. Every answer gets a `Content-Security-Policy` that allows only what the page's own origin serves, `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`. The page itself is sent with `Cache-Control: no-cache`, so a browser uses a new build on its next open.
+- **`logging.caddy`** removes `X-Tyler-Token` from Caddy's log. Caddy logs a request's headers with every error it reports, for example when the backend is down. It hides the cookie headers itself, and not this one.
+- **`Caddyfile.development`** imports both for `npm run phone`. That command is a third mode of the development launcher: it gives the backend the developer's own token and not a new one, because a phone stays signed in from one start to the next, and it starts Caddy where the other modes start Vite. Caddy is not given the token.
+
+What the served page does with this:
+
+- **It starts as if signed in** and asks the backend nothing about it. A browser that signed in before goes straight to the app.
+- **A 401 with `WWW-Authenticate: TylerToken` brings up the token screen** in place of the app, at the start or at any later time. A 401 without that header is shown as the failed request it is.
+- **The token screen** takes the token in a password field, checks that it is 64 characters of `0` to `9` and `a` to `f`, and sends it once. The page keeps it in that field only and writes it to no storage.
+- **Settings has a Sign out button** on a served page only.
+
+The desktop app and browser development never show the token screen or the Sign out button, whatever the backend answers.
 
 Packaged Electron uses only its bundled `resources/runtime/bin/java.exe`, versioned backend JAR, and Python worker. It does not fall back to an installed Java runtime or accept the development `BACKEND_JAR_PATH` override. Development launchers retain the local runtime, `JAVA_HOME`, `.jdks`, and `PATH` search and the JAR override. See [desktop packaging](../deployment/DESKTOP_PACKAGING.md) for the resource layout and offline acceptance procedure.
 
@@ -334,7 +379,7 @@ Backend tests cover controllers, services, tools, file access, and database oper
 
 **Lockfile.** CI installs with npm 10, which ships with Node 22. npm 11 (Node 24) writes a `package-lock.json` without some optional peer entries, and npm 10's `npm ci` then rejects it as out of sync. On Node 24, change dependencies with `npx npm@10 install ...`.
 
-**What the gates do not cover.** UI tests render in jsdom, not in Chromium or Electron, and no browser end-to-end runner is configured. Layout, real focus movement, navigation, and the preload/IPC bridge are therefore unverified by these commands. Desktop startup and packaging are checked only by the separate **Windows packaged smoke** CI job and the manual installer checks in the [packaging guide](../deployment/DESKTOP_PACKAGING.md).
+**What the gates do not cover.** No gate runs Caddy. After changing a file in `caddy/`, set the three variables that `Caddyfile.development` names and run `caddy validate --config caddy/Caddyfile.development --adapter caddyfile`, and run `caddy fmt --diff` on the changed file. UI tests render in jsdom, not in Chromium or Electron, and no browser end-to-end runner is configured. Layout, real focus movement, navigation, and the preload/IPC bridge are therefore unverified by these commands. Desktop startup and packaging are checked only by the separate **Windows packaged smoke** CI job and the manual installer checks in the [packaging guide](../deployment/DESKTOP_PACKAGING.md).
 
 ### Agent migration behavior baseline
 
@@ -368,6 +413,7 @@ Installer artifacts are written under `frontend/out/make/squirrel.windows/x64/`.
 | Java missing or incompatible | In development, check `java -version` and `JAVA_HOME`. For a packaged app, restore the complete artifact; host Java does not replace the bundled runtime. |
 | `TYLER_BACKEND_URL` is missing | Use `npm run dev` or `npm run preview`, which start the backend and supply its address. |
 | A familiar port is already occupied | Use the address printed by the launcher; the app selects available ports. |
+| Signing in on a served page answers 403 | The backend behind the proxy does not know the page's address. Start it with `server.forward-headers-strategy=native`, and have the proxy send `X-Forwarded-Proto`, `X-Forwarded-Host` and `X-Forwarded-Port`. `npm run phone` and the files in `caddy/` do both. |
 | Chat reports `<Provider> API key is empty` | Save that provider's key under **Settings → Model providers**, or choose a provider that has one. Only the active provider's key is used. |
 | Chat reports `This API key is invalid or unavailable` | The provider rejected the key. Create a new key on its platform (see [Get an API key](SETUP.md#7-get-an-api-key)) and save it. |
 | Chat reports `The model could not complete a required check` | The model answered a check that `recordFood` cannot save without, four times, in a form the check could not use. No food from that call was saved. When the text ends with `Please try again`, the chat saved nothing, so send the message again. When it says that some foods may already be saved, an earlier `recordFood` call of the same chat was saved: look at the Calendar, then send only the foods that are missing. If it keeps happening, choose another model in Settings. |
