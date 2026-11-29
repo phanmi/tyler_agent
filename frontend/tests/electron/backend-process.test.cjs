@@ -43,6 +43,30 @@ test('gives the child a fresh access token and returns it to the launcher only',
   }
 })
 
+test('gives the child the token its launcher supplies, for clients that outlive the launcher', async () => {
+  const supplied = 'ab'.repeat(32)
+  const script = [
+    "console.log('TYLER_READY ' + process.env.TYLER_STARTUP_NONCE + ' 43210')",
+    "process.stderr.write('TOKEN=' + process.env.TYLER_ACCESS_TOKEN + ' ')",
+    'setInterval(() => {}, 1000)',
+  ].join(';')
+  let stderr = ''
+  const started = await startBackendProcess(process.execPath, ['-e', script], {
+    accessToken: supplied,
+    env: { TYLER_ACCESS_TOKEN: 'inherited-value-must-be-replaced' },
+    onStderr: (data) => {
+      stderr += data
+    },
+  })
+  try {
+    assert.equal(started.accessToken, supplied)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    assert.ok(stderr.includes('TOKEN=' + supplied + ' '), 'child must receive the supplied token')
+  } finally {
+    started.child.kill()
+  }
+})
+
 test('rejects a child that exits without its own ready message', async () => {
   const script = "console.log('TYLER_READY ' + '0'.repeat(32) + ' 8080')"
   await assert.rejects(startBackendProcess(process.execPath, ['-e', script]), /exited before it was ready/)

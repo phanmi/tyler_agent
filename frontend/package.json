@@ -16,6 +16,8 @@
     "test:version": "node --test tests/scripts/release-version.test.cjs",
     "prepreview": "node scripts/sync-version.cjs",
     "preview": "node scripts/dev.cjs --preview",
+    "prephone": "npm run build",
+    "phone": "node scripts/dev.cjs --phone",
     "preelectron": "node scripts/sync-version.cjs",
     "electron": "electron electron/main.cjs",
     "prestart": "node scripts/sync-version.cjs",

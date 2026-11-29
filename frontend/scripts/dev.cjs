@@ -1,16 +1,50 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { resolveJavaPath, resolveJarPath, startBackendProcess } = require('../electron/backend-process.cjs')
+const { phoneFront } = require('./phone-front.cjs')
+
+// This launcher starts a backend, and then a front server that serves the page and passes /api
+// to that backend. A front server has:
+//   backendArguments        what the backend needs besides its address, for this front server
+//   accessToken             the token the backend must use; undefined gets a new one per start
+//   start(started, onExit)  starts it for the started backend, and calls onExit if it stops on its own
+//   close()                 stops it, and does nothing when it never started
+
+/** Vite: the development server, or with previewMode its server for the built page. */
+function viteFront(previewMode) {
+  let vite = null
+  return {
+    backendArguments: [],
+    accessToken: undefined,
+    async start(started) {
+      process.env.TYLER_BACKEND_URL = started.baseUrl
+      process.env.TYLER_ACCESS_TOKEN = started.accessToken
+      const { createServer, preview } = await import('vite')
+      const config = { configFile: path.join(__dirname, '..', 'vite.config.ts') }
+      if (previewMode) {
+        vite = await preview(config)
+      } else {
+        vite = await createServer(config)
+        await vite.listen()
+      }
+      vite.printUrls()
+    },
+    async close() {
+      if (vite) await vite.close()
+    },
+  }
+}
 
 async function main() {
-  const previewMode = process.argv.includes('--preview')
+  const front = process.argv.includes('--phone')
+    ? phoneFront(process.env)
+    : viteFront(process.argv.includes('--preview'))
   const jarPath = resolveJarPath()
   if (!fs.existsSync(jarPath)) {
     throw new Error(`Backend JAR not found: ${jarPath}\nRun mvn package in the project root first`)
   }
 
   let started = null
-  let vite = null
   let stopping = false
   const startup = new AbortController()
   async function stop(exitCode = 0) {
@@ -18,7 +52,7 @@ async function main() {
     stopping = true
     startup.abort()
     started?.child.kill()
-    if (vite) await vite.close()
+    await front.close()
     process.exitCode = exitCode
   }
 
@@ -31,8 +65,9 @@ async function main() {
   try {
     started = await startBackendProcess(
       resolveJavaPath(),
-      ['-jar', jarPath, '--server.address=127.0.0.1', '--server.port=0'],
+      ['-jar', jarPath, '--server.address=127.0.0.1', '--server.port=0', ...front.backendArguments],
       {
+        accessToken: front.accessToken,
         // The development worker command is relative to the repository root.
         cwd: path.join(__dirname, '..', '..'),
         signal: startup.signal,
@@ -53,19 +88,8 @@ async function main() {
     }
     if (started.child.exitCode !== null) throw new Error('Backend exited immediately after startup')
 
-    process.env.TYLER_BACKEND_URL = started.baseUrl
-    process.env.TYLER_ACCESS_TOKEN = started.accessToken
     process.stdout.write(`Backend ready at ${started.baseUrl}\n`)
-
-    const { createServer, preview } = await import('vite')
-    const config = { configFile: path.join(__dirname, '..', 'vite.config.ts') }
-    if (previewMode) {
-      vite = await preview(config)
-    } else {
-      vite = await createServer(config)
-      await vite.listen()
-    }
-    vite.printUrls()
+    await front.start(started, () => void stop(1))
   } catch (error) {
     await stop(1)
     throw error

@@ -1,0 +1,19 @@
+# Serves Tyler to a phone from the development machine, over HTTPS.
+# docs/guides/PHONE_DEVELOPMENT.md says how to use it.
+# `npm run phone` in frontend/ starts it together with a backend, and sets the three variables:
+#   TYLER_SITE_HOST        the name or IP address the phone uses for this machine
+#   TYLER_FRONTEND_DIR     the built frontend, frontend/dist
+#   TYLER_BACKEND_ADDRESS  the backend that `npm run phone` started, as host:port
+{
+	# Caddy's own certificate authority signs the certificate. Its root certificate goes into a
+	# trust store only by hand: on each phone, and with `caddy trust` on this machine if wanted.
+	skip_install_trust
+
+	import logging.caddy
+}
+
+{$TYLER_SITE_HOST} {
+	tls internal
+
+	import site.caddy "{$TYLER_FRONTEND_DIR}" {$TYLER_BACKEND_ADDRESS}
+}

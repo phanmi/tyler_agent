@@ -2,49 +2,12 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
-const vm = require('node:vm')
-const { createRequire } = require('node:module')
 const { once } = require('node:events')
 const test = require('node:test')
 const backend = require('../../electron/backend-process.cjs')
+const { runLauncher } = require('./support/run-launcher.cjs')
 
-const frontend = path.resolve(__dirname, '../..')
 const probe = path.join(__dirname, 'support/relative-path-probe.cjs')
-
-/** Execute each real launcher up to its backend call without opening a window or starting Vite. */
-function captureLaunch(entry, directory) {
-  const source = path.join(frontend, entry)
-  const requireSource = createRequire(source)
-  const captured = Promise.withResolvers()
-  const quiet = { write() {} }
-  const app = { isPackaged: false, on() {}, quit() {}, whenReady: () => Promise.resolve() }
-  vm.runInNewContext(
-    fs.readFileSync(source, 'utf8'),
-    {
-      __dirname: directory,
-      AbortController,
-      console: { log() {}, error() {} },
-      process: { argv: [], platform: process.platform, on() {}, stdout: quiet, stderr: quiet },
-      require(name) {
-        if (name.endsWith('backend-process.cjs')) {
-          return {
-            ...backend,
-            startBackendProcess(command, args, options) {
-              captured.resolve({ command, args, options })
-              // Stop at this boundary; the test runs the captured paths in a real child below.
-              return new Promise(() => {})
-            },
-          }
-        }
-        if (name === 'electron') return { app, ipcMain: { on() {}, handle() {} } }
-        if (name.endsWith('installer-events.cjs')) return { handleInstallerEvent: () => false }
-        return requireSource(name)
-      },
-    },
-    { filename: source, timeout: 1000 },
-  )
-  return captured.promise
-}
 
 for (const entry of ['scripts/dev.cjs', 'electron/main.cjs']) {
   for (const jarPath of ['relative', 'absolute']) {
@@ -70,7 +33,7 @@ for (const entry of ['scripts/dev.cjs', 'electron/main.cjs']) {
         process.env.BACKEND_JAR_PATH =
           jarPath === 'relative' ? '../target/chosen.jar' : path.join(root, 'target/chosen.jar')
         process.env.AGENT_WORKSPACE_DIR = './data'
-        const launch = await captureLaunch(entry, path.join(launchDirectory, path.dirname(entry)))
+        const launch = await runLauncher(entry, path.join(launchDirectory, path.dirname(entry))).launch
         const { cwd, env } = launch.options
         // A real child resolves the exact captured -jar path and effective workspace.
         const started = await backend.startBackendProcess(process.execPath, [probe, ...launch.args], {
