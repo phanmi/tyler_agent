@@ -52,20 +52,38 @@ describe('backend access token', () => {
     expect(headers.get('Content-Type')).toBe('application/json')
   })
 
-  it('is not sent in browser development, where the proxy adds it', async () => {
-    const api = await freshApi()
-    const fetchMock = stubFetch(SETTINGS)
-
-    await api.loadLlmSettings()
-
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
-    expect(url).toBe('/api/llm/settings')
-    expect(new Headers(init.headers).has(api.ACCESS_TOKEN_HEADER)).toBe(false)
-  })
+  // tests/startup.test.ts covers the pages that call their own origin and send no token.
 
   it.each(['', 'short', TOKEN.toUpperCase(), TOKEN + '0'])('rejects a malformed token %#', async (token) => {
     const api = await freshApi()
     expect(() => api.configureApiBaseUrl('http://127.0.0.1:43210/', token)).toThrow('Invalid backend access token')
+  })
+})
+
+describe('a refusal of the access token', () => {
+  const answer = (headers: Record<string, string>) =>
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers })),
+    )
+
+  // tests/session/SessionGate.test.tsx covers what the page does with it.
+  it('is reported for the access-token challenge only, and to no listener that unsubscribed', async () => {
+    const api = await freshApi()
+    const listener = vi.fn()
+    const unsubscribe = api.onUnauthorized(listener)
+
+    answer({ 'WWW-Authenticate': 'Basic realm="proxy"' })
+    await expect(api.loadLlmSettings()).rejects.toThrow('Unauthorized')
+    expect(listener).not.toHaveBeenCalled()
+
+    answer({ 'WWW-Authenticate': 'TylerToken' })
+    await expect(api.loadLlmSettings()).rejects.toThrow('Unauthorized')
+    expect(listener).toHaveBeenCalledTimes(1)
+
+    unsubscribe()
+    await expect(api.loadLlmSettings()).rejects.toThrow('Unauthorized')
+    expect(listener).toHaveBeenCalledTimes(1)
   })
 })
 

@@ -1,0 +1,99 @@
+/* ===== Signing a browser in and out ===== */
+/* Scoped to the token-screen and session-card prefixes. Error text uses --text with a --danger
+   bar beside it, because --danger is below 4.5:1 as small text on white. */
+
+/* The token screen stands in for the whole app, so it fills the page and scrolls if it must. */
+.token-screen {
+  height: 100%;
+  overflow-y: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+}
+
+.token-screen__card {
+  width: 100%;
+  max-width: 420px;
+  background: var(--card);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-card);
+  padding: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.token-screen__title {
+  margin: 0;
+}
+
+.token-screen__help,
+.session-card__text {
+  margin: 0;
+  font-size: var(--font-md);
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.token-screen__card label {
+  font-size: var(--font-sm);
+  font-weight: 600;
+}
+
+.token-screen__card input {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+  font: inherit;
+  /* 16px, not a smaller token: iOS Safari zooms the page when a focused field's text is smaller. */
+  font-size: 16px;
+  color: var(--text);
+  background: var(--surface);
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+
+.token-screen__card input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--shadow-focus);
+}
+
+.token-screen__card input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+/* A full-width button is easier to reach with a thumb than the app's right-aligned one. */
+.token-screen__card button {
+  align-self: stretch;
+  margin-top: var(--space-2);
+}
+
+.token-screen__error,
+.session-card__error {
+  margin: 0;
+  padding-left: var(--space-3);
+  border-left: 3px solid var(--danger);
+  font-size: var(--font-sm);
+  line-height: 1.5;
+  color: var(--text);
+}
+
+/* ===== Signing out, on the Settings page ===== */
+.session-card {
+  width: 100%;
+  background: var(--card);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-card);
+  padding: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.session-card button {
+  align-self: flex-start;
+}
