@@ -73,10 +73,15 @@ function phoneSettings(environment, machineAddresses) {
   return { accessToken: accessTokenFrom(environment), siteHost: siteHostFrom(environment, machineAddresses) }
 }
 
-/** Caddy gets the three settings of its configuration, and not the token, which it never needs. */
+/**
+ * Caddy gets the three settings of its configuration, and not the token, which it never needs.
+ * Windows finds a variable whatever the case of its name, so the launcher can have read the token
+ * from a name in small letters. The token is left out under every spelling of the name.
+ */
 function caddyEnvironment(environment, siteHost, backendPort) {
-  const forCaddy = { ...environment }
-  delete forCaddy[ACCESS_TOKEN_VARIABLE]
+  const forCaddy = Object.fromEntries(
+    Object.entries(environment).filter(([name]) => name.toUpperCase() !== ACCESS_TOKEN_VARIABLE),
+  )
   forCaddy[SITE_HOST_VARIABLE] = siteHost
   // Caddy takes forward slashes on Windows too, and its configuration format gives a backslash a meaning.
   forCaddy[FRONTEND_DIR_VARIABLE] = BUILT_FRONTEND.replaceAll('\\', '/')
@@ -110,7 +115,8 @@ function phoneFront(environment) {
         process.stderr.write(`Caddy exited: code=${code} signal=${signal}\n`)
         onExit()
       })
-      caddy.on('spawn', () => process.stdout.write(`Caddy serves Tyler at https://${settings.siteHost}\n`))
+      // The process exists now. Caddy has not read its configuration or taken its ports yet.
+      caddy.on('spawn', () => process.stdout.write(`Starting Caddy for https://${settings.siteHost}\n`))
     },
     close() {
       caddy?.kill()

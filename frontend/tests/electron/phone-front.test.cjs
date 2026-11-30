@@ -74,16 +74,19 @@ test("this machine's name and its network addresses are listed, without loopback
   assert.equal(addressesOfThisMachine('my-pc', interfaces), 'my-pc, 192.168.1.20, 10.0.0.7')
 })
 
-test('Caddy gets the three settings of its configuration and never the token', () => {
-  const environment = { TYLER_ACCESS_TOKEN: TOKEN, TYLER_SITE_HOST: 'ignored', PATH: 'kept' }
-  const forCaddy = caddyEnvironment(environment, 'my-pc.local', 43210)
-  assert.equal(forCaddy.TYLER_SITE_HOST, 'my-pc.local')
-  assert.equal(forCaddy.TYLER_BACKEND_ADDRESS, '127.0.0.1:43210')
-  assert.equal(forCaddy.TYLER_FRONTEND_DIR, path.resolve(__dirname, '../../dist').replaceAll('\\', '/'))
-  assert.equal(forCaddy.PATH, 'kept')
-  assert.ok(!Object.values(forCaddy).includes(TOKEN))
-  assert.equal(environment.TYLER_ACCESS_TOKEN, TOKEN, "the launcher's own environment is unchanged")
-})
+// Windows finds a variable whatever the case of its name, so there the launcher reads either one.
+for (const tokenVariable of ['TYLER_ACCESS_TOKEN', 'tyler_access_token']) {
+  test(`Caddy gets the three settings of its configuration and never the token from ${tokenVariable}`, () => {
+    const environment = { [tokenVariable]: TOKEN, TYLER_SITE_HOST: 'ignored', PATH: 'kept' }
+    const forCaddy = caddyEnvironment(environment, 'my-pc.local', 43210)
+    assert.equal(forCaddy.TYLER_SITE_HOST, 'my-pc.local')
+    assert.equal(forCaddy.TYLER_BACKEND_ADDRESS, '127.0.0.1:43210')
+    assert.equal(forCaddy.TYLER_FRONTEND_DIR, path.resolve(__dirname, '../../dist').replaceAll('\\', '/'))
+    assert.equal(forCaddy.PATH, 'kept')
+    assert.ok(!Object.values(forCaddy).includes(TOKEN))
+    assert.equal(environment[tokenVariable], TOKEN, "the launcher's own environment is unchanged")
+  })
+}
 
 test('the front server asks the backend for the token and the behind-a-proxy setting', () => {
   const front = phoneFront({ TYLER_ACCESS_TOKEN: TOKEN, TYLER_SITE_HOST: 'my-pc.local' })
