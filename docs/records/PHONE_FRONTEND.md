@@ -26,6 +26,7 @@ This tracker covers issue #123: running the frontend on iPhone and Android as a 
 | D12 | 2026-11-26 | The design for PR A is approved, in the words "approve the design, start step 3". The [execution record](#2026-11-26-step-2-the-design-for-pr-a) says what the design held when that was said. |
 | D13 | 2026-11-27 | Behind Caddy, the backend takes the page's scheme, host and port from the forwarded headers that Caddy sends. That is option A of [Q1](#q1-decided-as-d13). |
 | D14 | 2026-11-29 | The check of step 9 is made on the Galaxy alone. No iPhone is at hand, and the Galaxy is enough for now. The [execution record](#2026-11-29-step-9-the-check-on-the-galaxy) says what that leaves unchecked. |
+| D15 | 2026-11-29 | Signing out while another tab has a request under way is fixed on the server, in [#130](https://github.com/phanmi/tyler_agent/issues/130), and not in PR A. #130 is done before the server is switched on. The [execution record](#2026-11-29-pr-a-the-other-tab-goes-to-130) says how this was decided. |
 
 ### Points in #123 the maintainer has not confirmed
 
@@ -194,7 +195,7 @@ The PR's Verification section records the three results, and names the Windows v
 | The app's address opens Tyler in the three browsers. | 5, 7, 17 |
 | Tyler can be added to the home screen with its own name and icon, and opens without the address bar. | 12 |
 | The first open asks for the token. The right token opens Tyler and is not asked for again. A wrong one is refused. | 3, 6 |
-| The user can sign the phone out from inside the app. | 3, 6 |
+| The user can sign the phone out from inside the app. | 3, 6, and #130 for a request from another tab (D15) |
 | The app asks for the token again when the server no longer accepts what the phone holds. | 6 |
 | **Keeping the token** | |
 | The token is in an `HttpOnly`, `Secure` cookie, and not in the browser's storage. | 3 |
@@ -226,7 +227,7 @@ The PR's Verification section records the three results, and names the Windows v
 - **Approve the two designs,** in steps 2 and 16.
 - **Check on the real phones,** in steps 9 and 15. That includes installing the root certificate of Caddy's local certificate authority on each phone.
 - **Decide each review finding.**
-- **Switch the server on,** after the three PRs.
+- **Switch the server on,** after the three PRs and #130 (D15).
 
 ## Not known yet
 
@@ -453,3 +454,29 @@ What was done for each finding:
   - **Part 1:** asked to start the desktop app from the branch again, the maintainer reported the check done, with no detail beyond that. That it covered the four screens and one chat message, as part 1 asks, is the agent's reading.
   - **Part 2** runs when the changes are on the PR. Its result is in the PR's list of checks.
   - **Part 3** is the `npm run check` above.
+
+### 2026-11-29 PR A: the other tab goes to #130
+
+- **The PC check, part 2, on the fixes.** With the three commits of the fixes on the PR, CI's "Windows packaged smoke" job passed. "Build and test" and "Backend container smoke" passed too.
+- **The automated review ran again,** on the PR with the fixes.
+  - It found the six minor findings fixed or documented.
+  - It raised finding 1 once more, as its only finding, for a request from another tab. The page's cancelling cannot reach such a request, so it called #123's sign-out criterion "not met as written".
+  - It asked for the order of signing out and renewing to be kept on the server, or by something as reliable between tabs, and for a test with two pages.
+  - Two of its launcher tests could not run in its own environment. CI ran them, and they passed.
+- **The finding was checked in a real browser, and it is valid.** It is the limit that the entry above lists as not covered. The check ran in Chrome 158 on the development machine, with two tabs and a stand-in backend that sends the renewed cookie with a slow answer, as the filter does:
+  1. Tab A signed in and opened tab B. Tab B sent a slow request.
+  2. Tab A signed out. The browser's next request came without the cookie.
+  3. The answer to tab B's request arrived. The browser's next request came with the cookie again.
+
+  The stand-in spoke plain HTTP on `localhost`, and no phone was used.
+- **The maintainer was given three ways on:**
+  1. keep PR A as it is and open a follow-up issue for signing out on the server, which was proposed;
+  2. fix it in PR A, with a design first and then work on the backend;
+  3. leave it unfixed, with no issue.
+- **The decision is the first (D15).** The maintainer gave it by repeating the proposal, which ended with fixing the case before the server is switched on. That this last part belongs to the decision is the agent's reading.
+- **[#130](https://github.com/phanmi/tyler_agent/issues/130) is open:** "Sign out on the server, so a late answer cannot undo it".
+  - It asks for a design first, and for the test with a second page that the review asked for.
+  - Its candidate gives each sign-in an ID of its own in the cookie, and the server remembers the IDs that signed out. That would change D4.
+  - The candidate and the issue's acceptance criteria are the agent's drafts. The maintainer has not confirmed them.
+- **On the PR,** the decision is a reply in the review's thread on `api.ts`. The description links #130 under the sign-out criterion. The criterion stays ticked, as the maintainer asked before #130 was opened. Nothing was said about the tick after that, so keeping it is the agent's reading.
+- **The PC check.** This entry's commit changes this document and nothing else, so the maintainer was not asked to make part 1 again. That part 1 stands as it was made after the fixes is the agent's reading. Part 2 runs again on the commit.
