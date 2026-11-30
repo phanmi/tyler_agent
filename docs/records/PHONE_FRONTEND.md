@@ -234,6 +234,7 @@ The PR's Verification section records the three results, and names the Windows v
 - **What the server does with a run when the phone drops the chat request.** Step 13 finds out.
 - **When an iPhone is checked, and which one.** D14 leaves the iPhone out of step 9 for now. Step 15 asks for an iPhone again.
 - **Whether signing in works in Safari on an iPhone.** The sign-in of PR A was run in Chromium on the development machine and in the Galaxy's two browsers, which are built on the same engine. It was run in no Safari.
+- **Whether Safari drops the cookie of a request that the page cancelled.** Signing out relies on it. It was tried in Chrome on the development machine only.
 - **Whether an iPhone accepts Caddy's certificate for an IP address.** Apple's requirements speak only of a name in the certificate. The Galaxy accepted it in step 9. If the iPhone does not, the phones need a name for the machine that they can turn into its address. The first check on an iPhone finds out.
 - **What the Galaxy calls the settings for a root certificate.** No page of Samsung's was found for it, so the [phone guide](../guides/PHONE_DEVELOPMENT.md) has Google's names. The guide gets the Galaxy's names when the maintainer gives them.
 
@@ -422,3 +423,33 @@ Step 9 is done as far as D14 asks. The PC check and the review are next, and the
   6. **FE-10 in the frontend standards** still says that `apiFetch` sends the per-launch token on every request.
   7. **The status 401 is a bare number** in the two new places that compare with it.
 - **The maintainer asked for the PR to be opened first,** with the findings shown as comments on it. So PR A is opened with the seven findings undecided and none of them fixed.
+
+### 2026-11-29 PR A: the seven findings are decided
+
+PR A is [#125](https://github.com/phanmi/tyler_agent/pull/125). Each finding is a comment on a line of it, with its options.
+
+- **The PC check, part 2.** On the PR as it was opened, CI's "Windows packaged smoke" job passed. "Build and test" and "Backend container smoke" passed too.
+- **A second review.** An automated review of the PR as it was opened looked through all seven findings and confirmed each. It rated finding 1 as blocking and the other six as minor. For finding 1 it asked for more than was proposed: a fix in the backend, because cancelling in the page does not cover a request from another tab.
+- **The decision.** The maintainer decided each finding as it was proposed. For finding 1 that was after the second review's reply, so the backend stays as it is.
+
+What was done for each finding:
+
+1. **Signing out cancels the page's requests.** `apiFetch` gives every request the signal of one `AbortController`. `signOut` aborts it and puts a new one in its place, and then sends `DELETE /api/session`. A request with a signal of its own is cancelled by either.
+   - **Added to what was proposed:** `signOut` cancels a second time when the backend has answered. That covers a request begun while the answer was on its way, such as a tap on another screen. Its answer would set the cookie again in the same way. This addition is the agent's. The maintainer was told of it and then asked for the changes to be committed, with no word on it.
+   - **A failed sign-out** leaves the page signed in, with the requests from before it cancelled. A cancelled chat shows `Error: Cancelled because this browser signed out`.
+   - **Tried in a real browser.** In Chrome 158 on the development machine, a stand-in backend sent the renewed cookie with a slow answer, as the filter does. Without cancelling, the browser held the cookie again once the slow answer had arrived, after signing out had removed it. That is the finding. With cancelling, the browser did not get the cookie back. The stand-in spoke plain HTTP on `localhost`, not HTTPS through Caddy.
+   - **Not covered:** a request that another tab has under way. Its answer can still set the cookie again after signing out. #123 says that after signing out "the phone holds nothing the server accepts". Told of this limit, the maintainer said to tick that criterion in the PR. That this counts the criterion as met with the limit known is the agent's reading. No issue is opened for the other tab.
+   - **A browser needs `AbortSignal.any` for this,** which Chrome has from version 116 and Safari from version 17.4.
+2. **`npm run preview` shows Sign out: not fixed.** The developer guide says so and says why it is of no use there.
+3. **A browser that keeps no cookies:** the phone guide's troubleshooting table has a row for it.
+4. **The launcher's line** is now `Starting Caddy for https://<the address>`, in the launcher and in the phone guide.
+5. **The token variable in small letters:** `caddyEnvironment` leaves the token out under every spelling of the variable's name.
+6. **FE-10** has the proposed wording.
+7. **The status 401** is `UNAUTHORIZED_STATUS` in `api.ts`, used in both places. The older bare `500` in `isInvalidSettingsFile` was not part of the decision and is unchanged.
+
+- **Tests.** Two UI tests are new, for finding 1, and the launcher test for Caddy's environment now runs for both spellings of the name. Each was shown to catch its bug: with the first cancel taken out, with the second taken out, with the aborted controller left in place, with a caller's own signal dropped, with the page's signal dropped for a request that has its own, and with the token removed in capitals only, a test failed each time.
+- **Checks.** `npm run check` passed: format, lint, types, 121 UI tests, 52 start-up tests, 3 version tests and the build. No Java and no Python changed, so those checks were not run.
+- **The PC check, made again.** Findings 1 and 7 changed `api.ts`, which the desktop app uses for every request, so the check was due again.
+  - **Part 1:** asked to start the desktop app from the branch again, the maintainer reported the check done, with no detail beyond that. That it covered the four screens and one chat message, as part 1 asks, is the agent's reading.
+  - **Part 2** runs when the changes are on the PR. Its result is in the PR's list of checks.
+  - **Part 3** is the `npm run check` above.

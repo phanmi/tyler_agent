@@ -84,7 +84,7 @@ npm run phone
 
 Put the real values between the quotes, in place of `<the token>` and `<the address>`.
 
-The command builds the frontend, starts the backend, and starts Caddy in front of it. It prints `Caddy serves Tyler at https://<the address>`, and Caddy's own lines follow. Leave the terminal open. Ctrl+C stops everything.
+The command builds the frontend, starts the backend, and starts Caddy in front of it. It prints `Starting Caddy for https://<the address>`, and Caddy's own lines follow. They say whether Caddy started. Leave the terminal open. Ctrl+C stops everything.
 
 - **The two variables last as long as that PowerShell window.** A new window needs them again, with the same token.
 - **The phone works on this machine's own data.** The backend uses the same workspace as `npm run dev`, with the same food, workouts, chat history and provider keys. Set `AGENT_WORKSPACE_DIR` to another folder to keep a check apart from them.
@@ -189,5 +189,6 @@ caddy untrust --cert "$env:APPDATA\Caddy\pki\authorities\local\root.crt"
 | The phone does not reach the address at all | The phone is on another network, or on a guest network that keeps devices apart. Windows Firewall does not let Caddy through: see [Start](#start), and **Windows Security > Firewall & network protection > Allow an app through firewall**. The machine has another address by now. A name the phone cannot resolve: use the IP address. |
 | The phone warns about the certificate | The root is not on the phone. On an iPhone, its switch under Certificate Trust Settings is off. The address in the browser is not the value of `TYLER_SITE_HOST`. Or `%AppData%\Caddy` was deleted, and the phone still has the old root. |
 | The token screen says `This is not the server's access token.` | The token that was pasted is not the value of `TYLER_ACCESS_TOKEN` in this start. |
+| Right after the right token, the token screen comes back, empty and with no message | The browser did not keep the sign-in cookie. Allow cookies for this address in the browser's settings. A browser that blocks all cookies cannot stay signed in. |
 | The phone asks for the token again | The machine was started with another token or another address, or the browser dropped its cookies, as a private tab does when it is closed. |
 | Signing in answers 403 | The backend was not started by `npm run phone`. The [developer guide](DEVELOPMENT.md#troubleshooting) says what a backend behind a proxy needs. |

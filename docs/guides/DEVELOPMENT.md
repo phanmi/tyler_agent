@@ -74,7 +74,7 @@ npm run build
 npm run preview
 ```
 
-The preview command also starts its own backend process.
+The preview command also starts its own backend process. In a preview, Settings shows **Sign out**, as it does on a page that a web server serves, but it is of no use there: the preview's proxy adds the access token to every request, so the token screen that follows takes any well-formed token.
 
 ### Desktop development
 
@@ -345,7 +345,7 @@ What the served page does with this:
 - **It starts as if signed in** and asks the backend nothing about it. A browser that signed in before goes straight to the app.
 - **A 401 with `WWW-Authenticate: TylerToken` brings up the token screen** in place of the app, at the start or at any later time. A 401 without that header is shown as the failed request it is.
 - **The token screen** takes the token in a password field, checks that it is 64 characters of `0` to `9` and `a` to `f`, and sends it once. The page keeps it in that field only and writes it to no storage.
-- **Settings has a Sign out button** on a served page only.
+- **Settings has a Sign out button** on a served page only. Signing out cancels the requests that the page still has under way, and then asks the backend. An answer to one of them, such as a chat that is still running, would otherwise arrive later and set the cookie again. A request that another tab has under way is not cancelled.
 
 The desktop app and browser development never show the token screen or the Sign out button, whatever the backend answers.
 
