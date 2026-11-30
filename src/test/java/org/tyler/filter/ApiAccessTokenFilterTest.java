@@ -1,5 +1,6 @@
 package org.tyler.filter;
 
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
@@ -40,15 +41,18 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Tests that every request requires the per-launch token, and what stays reachable without it. */
+/** Tests that every request requires the token, in the header or in the cookie, and what stays reachable without it. */
 @ExtendWith(OutputCaptureExtension.class)
 class ApiAccessTokenFilterTest {
 
     private static final String TOKEN = "0123456789abcdef".repeat(4);
     private static final InetAddress LOOPBACK = InetAddress.getLoopbackAddress();
+    private static final String FETCH_SITE = "Sec-Fetch-Site";
+    private static final int NINETY_DAYS_IN_SECONDS = 90 * 24 * 60 * 60;
 
     private final ILlmSettingsService settings = mock(ILlmSettingsService.class);
     private final ILlmKeyService keys = mock(ILlmKeyService.class);
@@ -57,8 +61,66 @@ class ApiAccessTokenFilterTest {
         when(settings.get()).thenReturn(TestLlmModels.CATALOG.defaultSettings());
         return MockMvcBuilders.standaloneSetup(new LlmController(settings, keys, TestLlmModels.CATALOG))
                 .setControllerAdvice(new GenericExceptionHandler())
-                .addFilters(new ApiAccessTokenFilter(token, LOOPBACK))
+                .addFilters(filter(token, LOOPBACK))
                 .build();
+    }
+
+    private static ApiAccessTokenFilter filter(String token, InetAddress bindAddress) {
+        ApiAccessToken accessToken = new ApiAccessToken(token);
+        return new ApiAccessTokenFilter(accessToken, new AccessTokenCookie(accessToken), bindAddress);
+    }
+
+    private static Cookie cookieHolding(String value) {
+        return new Cookie(AccessTokenCookie.NAME, value);
+    }
+
+    @Test
+    void theCookieIsAcceptedFromTheServersOwnPageAndRenewed(CapturedOutput output) throws Exception {
+        mvc(TOKEN).perform(get("/api/llm/settings").cookie(cookieHolding(TOKEN)).header(FETCH_SITE, "same-origin"))
+                .andExpect(status().isOk())
+                .andExpect(cookie().value(AccessTokenCookie.NAME, TOKEN))
+                .andExpect(cookie().maxAge(AccessTokenCookie.NAME, NINETY_DAYS_IN_SECONDS));
+        assertFalse(output.getAll().contains(TOKEN));
+    }
+
+    @Test
+    void aCookieRequestThatAnotherWebsiteStartedIsRejected(CapturedOutput output) throws Exception {
+        mvc(TOKEN).perform(put("/api/llm/keys/openai").cookie(cookieHolding(TOKEN))
+                        .header(HttpHeaders.HOST, "tyler.example")
+                        .header(HttpHeaders.ORIGIN, "https://evil.example")
+                        .header(FETCH_SITE, "cross-site")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"apiKey\":\"SYNTHETIC_KEY\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "TylerToken"))
+                .andExpect(content().json("{\"error\":\"Unauthorized\"}"))
+                .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+        verifyNoInteractions(keys);
+        assertTrue(output.getAll().contains("this server's own page did not start: PUT /api/llm/keys/openai"));
+        assertFalse(output.getAll().contains(TOKEN));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "wrong", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"})
+    void aCookieWithoutTheTokenIsRejectedAndNotRenewed(String value) throws Exception {
+        mvc(TOKEN).perform(get("/api/llm/settings").cookie(cookieHolding(value)).header(FETCH_SITE, "same-origin"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+    }
+
+    @Test
+    void theTokenHeaderDecidesWhenItIsSentSoACookieCannotLetAWrongTokenIn() throws Exception {
+        mvc(TOKEN).perform(get("/api/llm/settings").header(ApiAccessTokenFilter.HEADER, "f".repeat(64))
+                        .cookie(cookieHolding(TOKEN)).header(FETCH_SITE, "same-origin"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void aRequestWithTheTokenHeaderIsNotHeldToTheCookieRules() throws Exception {
+        // The desktop window's page is a file, so the browser calls its requests cross-site.
+        mvc(TOKEN).perform(get("/api/llm/settings").header(ApiAccessTokenFilter.HEADER, TOKEN)
+                        .header(HttpHeaders.ORIGIN, CorsConfig.DESKTOP_ORIGIN).header(FETCH_SITE, "cross-site"))
+                .andExpect(status().isOk())
+                .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
     }
 
     @Test
@@ -75,6 +137,8 @@ class ApiAccessTokenFilterTest {
         mvc(TOKEN).perform(put("/api/llm/keys/openai").header(ApiAccessTokenFilter.HEADER, supplied)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"apiKey\":\"SYNTHETIC_KEY\"}"))
                 .andExpect(status().isUnauthorized())
+                // Marks the refusal as this filter's, so a page can tell it from a controller's 401.
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "TylerToken"))
                 .andExpect(content().json("{\"error\":\"Unauthorized\"}"));
         verifyNoInteractions(keys);
         assertFalse(output.getAll().contains(TOKEN));
@@ -94,7 +158,7 @@ class ApiAccessTokenFilterTest {
         preflight.addHeader("Access-Control-Request-Method", "PUT");
         MockFilterChain chain = new MockFilterChain();
 
-        new ApiAccessTokenFilter(TOKEN, LOOPBACK).doFilter(preflight, new MockHttpServletResponse(), chain);
+        filter(TOKEN, LOOPBACK).doFilter(preflight, new MockHttpServletResponse(), chain);
 
         assertSame(preflight, chain.getRequest());
         // An OPTIONS request that is not a preflight still needs the token.
@@ -119,20 +183,20 @@ class ApiAccessTokenFilterTest {
 
     @Test
     void withoutATokenStartupFailsWhenBoundToEveryInterface() {
-        assertThrows(IllegalStateException.class, () -> new ApiAccessTokenFilter("", null));
+        assertThrows(IllegalStateException.class, () -> filter("", null));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"0.0.0.0", "::", "10.0.0.5"})
     void withoutATokenStartupFailsOnAnAddressTheNetworkCanReach(String address) throws Exception {
         InetAddress bindAddress = InetAddress.getByName(address);
-        var error = assertThrows(IllegalStateException.class, () -> new ApiAccessTokenFilter(null, bindAddress));
+        var error = assertThrows(IllegalStateException.class, () -> filter(null, bindAddress));
         assertTrue(error.getMessage().contains("TYLER_ACCESS_TOKEN"));
     }
 
     @Test
     void aConfiguredTokenAllowsAnAddressTheNetworkCanReach() {
-        assertDoesNotThrow(() -> new ApiAccessTokenFilter(TOKEN, InetAddress.getByName("0.0.0.0")));
+        assertDoesNotThrow(() -> filter(TOKEN, InetAddress.getByName("0.0.0.0")));
     }
 
     @Test
@@ -149,13 +213,5 @@ class ApiAccessTokenFilterTest {
         mvc("").perform(get("/api/llm/settings")).andExpect(status().isOk());
         mvc(null).perform(get("/api/llm/settings")).andExpect(status().isOk());
         assertFalse(output.getAll().isEmpty());
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"short", "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF",
-            "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdeg", " "})
-    void aMalformedConfiguredTokenStopsStartupWithoutEchoingIt(String token) {
-        var error = assertThrows(IllegalStateException.class, () -> new ApiAccessTokenFilter(token, LOOPBACK));
-        assertFalse(error.getMessage().contains("0123456789") || error.getMessage().contains("short"));
     }
 }

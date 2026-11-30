@@ -22,7 +22,7 @@ docker run --init --detach --name tyler \
 
 | Environment variable | Value in the image | Notes |
 |---|---|---|
-| `TYLER_ACCESS_TOKEN` | None; required | 64 lowercase hexadecimal characters. Clients send it in `X-Tyler-Token`. |
+| `TYLER_ACCESS_TOKEN` | None; required | 64 lowercase hexadecimal characters. Clients send it in `X-Tyler-Token`. A browser page sends it there once, to `POST /api/session`, and then carries the cookie it gets back. |
 | `TZ` | None (UTC) | Set it to your zone. The agent's clock and food timestamps use the server's time zone. |
 | `SERVER_ADDRESS` | `0.0.0.0` | Applies inside the container. Publish the port only to the reverse proxy. |
 | `SERVER_PORT` | `8080` | |

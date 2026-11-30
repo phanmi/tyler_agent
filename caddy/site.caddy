@@ -1,0 +1,37 @@
+# Serves the built frontend and passes /api to the backend. Every Caddyfile that serves Tyler
+# imports this file in its site block, with two arguments, and adds only its own address and
+# certificate:
+#   {args[0]}  the directory that holds the built frontend
+#   {args[1]}  the backend's address, as host:port
+
+header {
+	# The page may load and call only what its own origin serves: no inline script or style, no
+	# other site's files, no plugin, no frame around it, and no form posted anywhere.
+	Content-Security-Policy "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	# A browser must not guess a file's type from its content.
+	X-Content-Type-Options nosniff
+	# A link the user follows out of Tyler does not tell the other site where Tyler is.
+	Referrer-Policy no-referrer
+}
+
+handle /api/* {
+	reverse_proxy {args[1]} {
+		# The backend takes the page's scheme, host and port from the forwarded headers
+		# (server.forward-headers-strategy=native). Without them it takes the page's own writes
+		# for another website's and refuses them. Caddy sets X-Forwarded-For, -Proto and -Host
+		# itself and passes Host on unchanged. It does not set the port, so this line does, and a
+		# client cannot name one.
+		header_up X-Forwarded-Port {http.request.local.port}
+	}
+}
+
+handle {
+	root * {args[0]}
+
+	# The browser asks the server about the page on every open, so a new build is used at once.
+	# The page's script and style files have a new name in every build.
+	@page path / /index.html
+	header @page Cache-Control no-cache
+
+	file_server
+}

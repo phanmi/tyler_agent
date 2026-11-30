@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { deferred } from './helpers/deferred'
 
 const TOKEN = '0123456789abcdef'.repeat(4)
 
@@ -52,20 +53,103 @@ describe('backend access token', () => {
     expect(headers.get('Content-Type')).toBe('application/json')
   })
 
-  it('is not sent in browser development, where the proxy adds it', async () => {
-    const api = await freshApi()
-    const fetchMock = stubFetch(SETTINGS)
-
-    await api.loadLlmSettings()
-
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
-    expect(url).toBe('/api/llm/settings')
-    expect(new Headers(init.headers).has(api.ACCESS_TOKEN_HEADER)).toBe(false)
-  })
+  // tests/startup.test.ts covers the pages that call their own origin and send no token.
 
   it.each(['', 'short', TOKEN.toUpperCase(), TOKEN + '0'])('rejects a malformed token %#', async (token) => {
     const api = await freshApi()
     expect(() => api.configureApiBaseUrl('http://127.0.0.1:43210/', token)).toThrow('Invalid backend access token')
+  })
+})
+
+describe('a refusal of the access token', () => {
+  const answer = (headers: Record<string, string>) =>
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers })),
+    )
+
+  // tests/session/SessionGate.test.tsx covers what the page does with it.
+  it('is reported for the access-token challenge only, and to no listener that unsubscribed', async () => {
+    const api = await freshApi()
+    const listener = vi.fn()
+    const unsubscribe = api.onUnauthorized(listener)
+
+    answer({ 'WWW-Authenticate': 'Basic realm="proxy"' })
+    await expect(api.loadLlmSettings()).rejects.toThrow('Unauthorized')
+    expect(listener).not.toHaveBeenCalled()
+
+    answer({ 'WWW-Authenticate': 'TylerToken' })
+    await expect(api.loadLlmSettings()).rejects.toThrow('Unauthorized')
+    expect(listener).toHaveBeenCalledTimes(1)
+
+    unsubscribe()
+    await expect(api.loadLlmSettings()).rejects.toThrow('Unauthorized')
+    expect(listener).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('signing out', () => {
+  // What a request that signing out cancelled fails with.
+  const CANCELLED = 'Cancelled because this browser signed out'
+
+  // A backend that answers nothing by itself. A request ends when its signal cancels it, as a
+  // browser ends one, and signing out ends when the test answers it.
+  function slowBackend() {
+    const signals = new Map<string, AbortSignal>()
+    const signOutAnswer = deferred<Response>()
+    const request = (url: string, init: RequestInit = {}) => {
+      const signal = init.signal!
+      signals.set(`${init.method ?? 'GET'} ${url}`, signal)
+      if (init.method === 'DELETE' && url === '/api/session') return signOutAnswer.promise
+      return new Promise<Response>((_, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason as Error))
+      })
+    }
+    vi.stubGlobal('fetch', vi.fn(request))
+    return { cancelled: (route: string) => signals.get(route)!.aborted, signOutAnswer }
+  }
+
+  // The backend renews the sign-in cookie on every answer, so one that came in after signing out
+  // would sign the browser in again. tests/session/SessionGate.test.tsx covers what the page shows.
+  it('cancels the requests under way and those begun while the backend answers, and no later one', async () => {
+    const api = await freshApi()
+    const backend = slowBackend()
+    const chat = api.sendMessage('hello')
+
+    const signedOut = api.signOut()
+
+    expect(backend.cancelled('POST /api/agent/chat')).toBe(true)
+    expect(backend.cancelled('DELETE /api/session')).toBe(false)
+    await expect(chat).rejects.toMatchObject({ name: 'AbortError', message: CANCELLED })
+
+    const profile = api.loadUserInfo()
+    expect(backend.cancelled('GET /api/userinfo')).toBe(false)
+    backend.signOutAnswer.resolve(new Response(null, { status: 204 }))
+    await signedOut
+    expect(backend.cancelled('GET /api/userinfo')).toBe(true)
+    await expect(profile).rejects.toMatchObject({ name: 'AbortError' })
+
+    // The token screen's own request has to get through.
+    void api.loadChatHistory()
+    expect(backend.cancelled('GET /api/agent/history')).toBe(false)
+  })
+
+  it('leaves a request its own way of being cancelled, and cancels it as well', async () => {
+    const api = await freshApi()
+    const backend = slowBackend()
+    const own = new AbortController()
+    const settings = api.loadLlmSettings(own.signal)
+
+    own.abort()
+
+    expect(backend.cancelled('GET /api/llm/settings')).toBe(true)
+    await expect(settings).rejects.toMatchObject({ name: 'AbortError' })
+
+    const again = api.loadLlmSettings(new AbortController().signal)
+    void api.signOut()
+
+    expect(backend.cancelled('GET /api/llm/settings')).toBe(true)
+    await expect(again).rejects.toMatchObject({ message: CANCELLED })
   })
 })
 

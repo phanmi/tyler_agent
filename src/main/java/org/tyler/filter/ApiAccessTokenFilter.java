@@ -19,7 +19,6 @@ import org.tyler.config.CorsConfig;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 
 /**
  * Requires the access token on every request except CORS preflights.
@@ -31,11 +30,18 @@ import java.security.MessageDigest;
  * {@value #HEADER}. A container deployment supplies a long-lived token through the same variable.
  * A request without the matching token gets HTTP 401 before any controller runs.
  *
+ * <p>A page served from the API's own origin cannot keep the token out of reach of its scripts,
+ * so it sends the token once to sign in and afterwards carries it in {@link AccessTokenCookie}.
+ * The cookie is accepted only on a request without the header, and only when
+ * {@link SameOriginCheck} finds that this server's own page started it, because a browser would
+ * attach the cookie to another website's request too. Each accepted cookie request renews the
+ * cookie.
+ *
  * <p>CORS preflights carry no custom headers, so they pass through to Spring's CORS handling;
  * the actual request that follows still needs the token. When no token is configured (a
  * backend started by hand for development), the API stays open with a warning on a loopback
  * address. On any other address startup fails, because the network could reach an open API.
- * The token is never logged.
+ * {@link ApiAccessToken} holds the token and compares it. The token is never logged.
  *
  * <p>Every path is checked, not only {@code /api}: the container routes {@code /api;x/...} and
  * percent-encoded paths to the same controllers, so a prefix test on the raw URI could be
@@ -50,42 +56,85 @@ public class ApiAccessTokenFilter extends OncePerRequestFilter {
 
     public static final String HEADER = "X-Tyler-Token";
 
+    /**
+     * Sent in {@code WWW-Authenticate} with this filter's 401, and with no other. A controller
+     * answers 401 too when a model provider rejects its API key, so a page needs this to tell
+     * "sign in again" from "this request failed". Browsers ignore a scheme they do not know.
+     */
+    public static final String CHALLENGE = "TylerToken";
+
     private static final Logger log = LoggerFactory.getLogger(ApiAccessTokenFilter.class);
 
-    private final byte[] token;
+    private static final String NO_TOKEN_LOG = "Rejected an API request without a valid access token: {} {}";
+    private static final String COOKIE_FROM_ELSEWHERE_LOG =
+            "Rejected a request with the access-token cookie that this server's own page did not start: {} {}";
 
-    public ApiAccessTokenFilter(@Value("${agent.access-token:}") String token,
+    /** Who a request is from, as far as the token shows. */
+    private enum Caller {
+        /** It sent the token in the header. */
+        WITH_TOKEN_HEADER,
+        /** It carries the cookie, and a page of this server's own origin started it. */
+        OWN_PAGE_WITH_COOKIE,
+        /** It carries the cookie, but something other than this server's own page started it. */
+        COOKIE_FROM_ELSEWHERE,
+        /** It proved nothing. */
+        UNKNOWN
+    }
+
+    private final ApiAccessToken token;
+    private final AccessTokenCookie cookie;
+
+    public ApiAccessTokenFilter(ApiAccessToken token, AccessTokenCookie cookie,
                                 @Value("${server.address:#{null}}") InetAddress bindAddress) {
-        if (token == null || token.isEmpty()) {
+        this.token = token;
+        this.cookie = cookie;
+        if (!token.isConfigured()) {
             requireLoopback(bindAddress);
-            this.token = null;
             log.warn("No API access token is configured; the API accepts requests from any local caller");
-            return;
         }
-        // 32 random bytes. Refuse to start rather than run unprotected.
-        if (!token.matches("[0-9a-f]{64}")) {
-            throw new IllegalStateException("TYLER_ACCESS_TOKEN must be 64 lowercase hexadecimal characters");
-        }
-        this.token = token.getBytes(StandardCharsets.US_ASCII);
     }
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return token == null || isPreflight(request);
+        return !token.isConfigured() || isPreflight(request);
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        String supplied = request.getHeader(HEADER);
-        // Constant-time comparison so response timing reveals nothing about the token.
-        if (supplied != null && MessageDigest.isEqual(token, supplied.getBytes(StandardCharsets.UTF_8))) {
-            chain.doFilter(request, response);
-            return;
+        switch (identify(request)) {
+            case WITH_TOKEN_HEADER -> chain.doFilter(request, response);
+            case OWN_PAGE_WITH_COOKIE -> {
+                // Every use renews the cookie, so only a browser left unused for its whole lifetime is signed out.
+                cookie.issue(response);
+                chain.doFilter(request, response);
+            }
+            case COOKIE_FROM_ELSEWHERE -> reject(request, response, COOKIE_FROM_ELSEWHERE_LOG);
+            case UNKNOWN -> reject(request, response, NO_TOKEN_LOG);
         }
-        log.warn("Rejected an API request without a valid access token: {} {}",
-                request.getMethod(), request.getRequestURI());
+    }
+
+    /**
+     * A request that sends the token header is judged by the header alone, so a cookie never
+     * lets a wrong token in.
+     */
+    private Caller identify(HttpServletRequest request) {
+        String header = request.getHeader(HEADER);
+        if (header != null) {
+            return token.matches(header) ? Caller.WITH_TOKEN_HEADER : Caller.UNKNOWN;
+        }
+        if (!cookie.isCarriedBy(request)) {
+            return Caller.UNKNOWN;
+        }
+        return SameOriginCheck.passes(request) ? Caller.OWN_PAGE_WITH_COOKIE : Caller.COOKIE_FROM_ELSEWHERE;
+    }
+
+    /** Every refusal is the same 401, so another website learns nothing about the cookie from it. */
+    private static void reject(HttpServletRequest request, HttpServletResponse response, String logMessage)
+            throws IOException {
+        log.warn(logMessage, request.getMethod(), request.getRequestURI());
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        response.setHeader(HttpHeaders.WWW_AUTHENTICATE, CHALLENGE);
         if (CorsConfig.DESKTOP_ORIGIN.equals(request.getHeader(HttpHeaders.ORIGIN))) {
             response.setHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, CorsConfig.DESKTOP_ORIGIN);
             response.addHeader(HttpHeaders.VARY, HttpHeaders.ORIGIN);

@@ -51,9 +51,11 @@ function backendArguments(packaged = false, resourcesPath = '') {
 // Start one backend and accept a port only from its own ready message.
 // The access token authenticates this launcher's own clients on every /api request;
 // loopback binding and CORS alone do not stop other local callers or web pages.
+// Each start gets a new token, and an inherited TYLER_ACCESS_TOKEN is never used. Only a launcher
+// whose clients outlive it, a phone that stays signed in, passes its own in options.accessToken.
 function startBackendProcess(command, args, options = {}) {
   const nonce = randomBytes(16).toString('hex')
-  const accessToken = randomBytes(32).toString('hex')
+  const accessToken = options.accessToken ?? randomBytes(32).toString('hex')
   const timeoutMs = options.timeoutMs ?? READY_TIMEOUT_MS
   const environment = {
     ...process.env,

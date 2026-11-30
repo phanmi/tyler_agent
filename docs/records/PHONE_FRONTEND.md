@@ -1,0 +1,482 @@
+# Phone frontend
+
+[Issue #123](https://github.com/phanmi/tyler_agent/issues/123) | [Roadmap](../ROADMAP.md) | [Frontend standards](../standards/FRONTEND_STANDARDS.md) | [Backend standards](../standards/BACKEND_STANDARDS.md) | [Cloud deployment](../deployment/CLOUD_DEPLOYMENT.md)
+
+This tracker covers issue #123: running the frontend on iPhone and Android as a web app added to the home screen. The requirements and acceptance criteria are in #123. This document records the plan, the designs, the decisions and the progress, so the work can resume one step at a time.
+
+**Direction:** our own server serves the existing React screens on the same origin as `/api`, and a phone signs in once with the server's access token. Decided by the maintainer on 2026-11-10 and 2026-11-25.
+
+## Decisions
+
+#123 has the full wording of each. A later decision is added here with the next number.
+
+| | Date | Decision |
+|---|---|---|
+| D1 | 2026-11-10 | Tyler on a phone is a web app added to the home screen, on iPhone and Android. There is no native wrapper and no app store. |
+| D2 | 2026-11-10 | Our own server serves it, on the same origin as `/api`. |
+| D3 | 2026-11-10 | The existing React screens are reused. The desktop app stays, with its local backend. |
+| D4 | 2026-11-25 | The user pastes the access token once into a field. The backend checks it and sets an `HttpOnly`, `Secure` cookie that holds the token itself. Nothing is kept in the browser's storage, so FE-14 holds as written. |
+| D5 | 2026-11-25 | The cookie lasts 90 days and is renewed on every use. |
+| D6 | 2026-11-25 | Supported phones are the Samsung Galaxy S25 Ultra, in Chrome and in Samsung Internet, and in Safari any iPhone that came out in the last five years. |
+| D7 | 2026-11-25 | Portrait only. |
+| D8 | 2026-11-25 | When a chat is cut off, the app loads the chat history and the day's records from the server again when the user comes back. It does not ask the user to send the message again. |
+| D9 | 2026-11-25 | The check on real phones is made against the development machine, over HTTPS, before the server is switched on. The cookie is `Secure` there too. |
+| D10 | 2026-11-25 | Caddy serves HTTPS in both places. On the development machine it uses its own local certificate authority, and that authority's root certificate is installed once on each phone. |
+| D11 | 2026-11-26 | Every PR of this work has a mandatory check that Tyler still runs on a PC. [The PC check](#the-pc-check) says what it is. |
+| D12 | 2026-11-26 | The design for PR A is approved, in the words "approve the design, start step 3". The [execution record](#2026-11-26-step-2-the-design-for-pr-a) says what the design held when that was said. |
+| D13 | 2026-11-27 | Behind Caddy, the backend takes the page's scheme, host and port from the forwarded headers that Caddy sends. That is option A of [Q1](#q1-decided-as-d13). |
+| D14 | 2026-11-29 | The check of step 9 is made on the Galaxy alone. No iPhone is at hand, and the Galaxy is enough for now. The [execution record](#2026-11-29-step-9-the-check-on-the-galaxy) says what that leaves unchecked. |
+| D15 | 2026-11-29 | Signing out while another tab has a request under way is fixed on the server, in [#130](https://github.com/phanmi/tyler_agent/issues/130), and not in PR A. #130 is done before the server is switched on. The [execution record](#2026-11-29-pr-a-the-other-tab-goes-to-130) says how this was decided. |
+
+### Points in #123 the maintainer has not confirmed
+
+#123 states these. They came from how the decisions were read, not from the maintainer's own words.
+
+- The five years of D6 are counted from the day of the check.
+- The smallest supported iPhone is the iPhone SE of 2022.
+- The real-phone check needs one real iPhone of the supported range. The smallest size may be checked in a desktop browser set to that size.
+- Tablets are not supported.
+- On the server, Caddy keeps the public certificate it gets today.
+- The docs say how to install the root certificate on a phone and how to remove it.
+
+### Waiting for a decision
+
+Nothing is waiting.
+
+### Q1, decided as D13
+
+**How the backend learns that the page and the API are one origin when Caddy is in front.** Step 4 found this by calling the real backend the way Caddy would pass a phone's requests on. The maintainer chose A on 2026-11-27.
+
+- **What happens:** a browser names the page's origin on every request that is not a plain read, also on the page's own requests. On the phone that is `Origin: https://<host>`. Caddy passes the request to the backend over plain HTTP, so the backend takes itself for `http://<host>`, and Spring's CORS handling takes the request for one from another origin. It allows only the desktop page, so it answers 403. Signing in is such a request, and so is every write, a chat message among them. Plain reads pass.
+- **A. Forwarded headers (chosen).** The backend that runs behind Caddy is started with `server.forward-headers-strategy=native`. It then takes the scheme from the `X-Forwarded-Proto` header that Caddy sends. That is one setting in the container image and one in the development start of step 7. The desktop app does not get it. Step 4 tried it on the real backend: signing in and writing pass, and a write from another website is still refused. Tomcat believes these headers only from a private or loopback address, which is where Caddy is. Caddy then has to listen on port 443, or send the port too. Step 7 made it send the port.
+- **B. A setting that names the page's origin,** added to the origins that CORS allows. No header is trusted. The address is then set in two places, Caddy and the backend.
+- **C. CORS learns the rule the filter has:** an `Origin` of `https://` followed by the request's `Host` is the server's own page. There is no setting, but it replaces a part of Spring's CORS handling.
+- **A was proposed** as the usual way to run Spring behind a proxy, and as the one that was tried.
+
+## The code when the plan was set up
+
+| Place | How it was | Steps that change it |
+|---|---|---|
+| `frontend/src/main.tsx` | It takes the backend address and the access token from `window.tylerBackend` when the page is loaded from a file, which is the desktop app. A page served any other way starts with neither. | 5 |
+| `frontend/src/api.ts` | Every request goes through `apiFetch`, which adds the token header. `configureApiBaseUrl` accepts only `http://127.0.0.1:<port>`. | 5, 6 |
+| `frontend/vite.config.ts` | In development the Vite proxy adds the token to `/api` requests, so the page never holds it. | 5 |
+| `ApiAccessTokenFilter` | It reads the token from the `X-Tyler-Token` header only, and refuses every path without it. | 3, 4 |
+| `CorsConfig` | It allows calls from the desktop page only. | None, because the phone page is on the API's own origin. Step 4 found that the backend does not see that behind Caddy, and D13 settles it without a change here: see [Q1](#q1-decided-as-d13). |
+| `frontend/index.html` and the styles | There is a viewport tag, and no manifest or icons. The CSS has one media query, in `workout.css`. | 10, 11, 12 |
+| `TitleBar` | Its window buttons do nothing in a browser. | 11 |
+| `infra/aws/bootstrap.sh.tftpl` | Caddy on the host passes every request to the backend. | 17, 18 |
+| `.github/workflows/deploy.yml` | A deploy builds, tests and ships the backend image only. | 18 |
+
+Nothing else in `frontend/src` depends on Electron.
+
+## The split
+
+The work is three PRs, in this order.
+
+- **A. Start in a browser and sign in.** It has the backend and frontend changes for signing in, and the Caddy setup for the development machine, so that the phones can be checked from this PR on.
+- **B. Phone layout.** It has the layout, the manifest and icons, and what the app does when a chat is cut off.
+- **C. Serving on the server.** Caddy on the server serves the built files beside `/api`, and a deploy ships them.
+
+Switching the server on is done by hand after the three PRs. It is not part of #123.
+
+## Designs to approve first
+
+PRs A and C each need a short design that the maintainer approves before the code is written.
+
+### PR A
+
+It adds a second way to start the frontend and a second way to prove who is calling. The design answers six questions.
+
+**1. How the sign-in request gets past `ApiAccessTokenFilter`.** It does not have to. The filter refuses every path, and it checks every path on purpose: its Javadoc says a test on the start of the address could be got around. So the filter gets no path that it lets through.
+
+- **Signing in** is `POST /api/session`. The token screen sends the pasted token in `X-Tyler-Token`, the header the filter already checks. A wrong token gets the filter's usual 401, and the token screen shows that as a wrong token. With the right token the request reaches the controller, which only sets the cookie.
+- **Signing out** is `DELETE /api/session`. It expires the cookie.
+- **The cookie** is named `__Host-tyler-token` and holds the token. It is `HttpOnly` and `Secure`, with `SameSite=Strict`, `Path=/` and a `Max-Age` of 90 days. A browser accepts a `__Host-` cookie only over HTTPS and only from the host itself, so another host of the same domain cannot replace it.
+- **The classes:** `ApiAccessToken` is the one reader of the configured token, so the header check and the cookie cannot disagree. `AccessTokenCookie` makes the cookie for signing in, signing out and renewing, and reads it from a request. `SameOriginCheck` holds the rule of answer 2. `SessionController` has the two endpoints. Nothing shared grows: the filter has no list of paths, and no other controller changes.
+
+**2. How a request from another website is refused.** Another site cannot send the token header, but a browser sends a cookie on its own. Two things stop it.
+
+- **The browser:** with `SameSite=Strict` it does not send the cookie with a request that another website started.
+- **The filter:** it accepts the cookie only when the request comes from the server's own page. The browser's `Sec-Fetch-Site` header decides: anything but `same-origin` is refused. A browser too old to send that header must name the server in `Origin`, as `https://` followed by the request's own `Host`. A request with neither header passes, because it is such a browser's plain read, whose answer another website cannot see. A refused cookie request gets the same 401 as a request with no token.
+
+A request that sends the token header is judged by the header alone, so the desktop app is unchanged, and a cookie never lets a wrong pasted token in. The filter sets the cookie again on every request that the cookie carried, which is the renewal of D5.
+
+**3. How the page tells a phone's browser from `npm run dev`.** The token screen exists only in a built page that a web server serves. The desktop app loads its page from a file, and `npm run dev` is not a built page (`import.meta.env.DEV`), so neither can show it. A built page calls its own origin, as browser development does today, and shows the token screen when the server refuses the access token. The filter marks that 401 with the header `WWW-Authenticate: TylerToken`, because a controller answers 401 too when a model provider rejects its API key, and that must not send the user to the token screen.
+
+**4. Where the token could leak.**
+
+- **URLs:** no route takes the token in its path or its query. It travels in the header when signing in, and in the cookie after that.
+- **The backend's log:** the filter logs the method and the path of a refused request and never a header. The controller logs that a browser signed in or out. Nothing logs a `Set-Cookie` header.
+- **Caddy's log:** Caddy writes a request's headers with every error it reports, for example when the backend is down, and it would write them in an access log. It hides `Cookie` and `Set-Cookie` on its own, and not `X-Tyler-Token`. `caddy/logging.caddy` removes that header from Caddy's default log, and every Caddy configuration imports it. Neither configuration turns an access log on. Step 7 checked what Caddy writes, and step 17 checks it for the server's configuration.
+- **The page:** it holds the token only in the field until the sign-in request is answered. It writes it to no storage.
+
+**5. What address a phone uses to reach the development machine.** The address is one setting of the development Caddy configuration, the `TYLER_SITE_HOST` variable of `npm run phone`. It can be the machine's name on the home network or its IP address, and Caddy issues the local certificate for whatever is set. Step 9 records which one the phones could open.
+
+**6. Whether the Caddy setup for development and for the server come from one source.** Yes. The folder `caddy/` holds what both must share, in two files, because Caddy takes a log setting only in its global options and the rest only in a site.
+
+- **`site.caddy`** has the security headers, serves the built files, and passes `/api` to the backend with the forwarded port of D13.
+- **`logging.caddy`** has the log filter of answer 4.
+- **`Caddyfile.development`** imports both, and adds its own address and the local certificate authority.
+
+The PR C design says how the server gets the same two files. In both places Caddy must pass the browser's `Host` header on to the backend unchanged, because the `Origin` rule of answer 2 compares against it.
+
+### PR C
+
+It changes what a deploy ships. The design answers:
+
+- Where the built frontend is kept on the host, and how Caddy gets it.
+- How one deploy ships the frontend and the backend as one version, and how a rollback restores both.
+- What changes in the Terraform and bootstrap files, and whether the host has to be created again for it.
+
+## The PC check
+
+This check is mandatory for every PR of this work (D11). It shows that Tyler still runs on a PC as the desktop app, with its local backend. A PR is not ready to merge until all three parts hold on its last commit.
+
+1. **The desktop app is started from the branch on a Windows PC,** as "Desktop development" in the [developer guide](../guides/DEVELOPMENT.md#desktop-development) says. It opens straight into Tyler, with no token screen. Chat, the food calendar, Workouts and Settings are each opened, and one chat message is sent and answered.
+2. **CI's "Windows packaged smoke" job passes.** It builds the Windows installer and runs the installed app.
+3. **`npm run check` passes** from `frontend/`. It includes the desktop start-up tests.
+
+The PR's Verification section records the three results, and names the Windows version used in the first.
+
+## Steps
+
+### Before any code
+
+| | Step | Needs the maintainer |
+|---|---|---|
+| 1 | Branch `issue#123` from `main`. | |
+| 2 | Write the design for PR A. | Approval |
+
+### PR A: start in a browser and sign in
+
+| | Step | Needs the maintainer |
+|---|---|---|
+| 3 | **Backend:** add an endpoint that checks the pasted token and sets the cookie (`HttpOnly`, `Secure`, 90 days), and one that signs out. | |
+| 4 | **Backend:** make `ApiAccessTokenFilter` accept the cookie as well as the header, renew the cookie on every use, and refuse a cookie request that comes from another website. | |
+| 5 | **Frontend:** add a third way to start, beside the desktop app and the Vite development proxy. It calls the page's own origin. The other two start as before. | |
+| 6 | **Frontend:** add the token screen with a field the user can paste into and a message for a wrong token, signing out from inside the app, and a return to the token screen whenever the server answers 401. | |
+| 7 | **Development machine:** add a Caddy configuration that serves the built frontend over HTTPS with Caddy's local certificate authority, passes `/api` to the backend, and sets the security headers. The backend runs with a fixed access token, because the development launcher makes a new one for each start. | |
+| 8 | **Tests and docs:** Java tests for the endpoint and the cookie check, with a request from another website among them. UI tests for the browser start: signed out, a wrong token, the right token, a phone the server stopped accepting, and signing out. A guide to starting Caddy and to installing and removing its root certificate on an iPhone and on an Android phone. The developer guide lists the new endpoints. | |
+| 9 | **Check on the phones:** sign in on the Galaxy S25 Ultra in both browsers and on an iPhone, against the development machine. D14 leaves the iPhone out of this step for now. | The check itself |
+| PC | **[The PC check](#the-pc-check), mandatory:** the desktop app still runs on a PC with this PR's changes. | |
+
+### PR B: phone layout
+
+| | Step | Needs the maintainer |
+|---|---|---|
+| 10 | Make Chat, the food calendar, Workouts and Settings fit a phone in portrait, with no sideways scrolling and every control in reach, down to the smallest supported iPhone. | |
+| 11 | Keep the on-screen keyboard from covering the chat input. Show no desktop window buttons in a browser. | |
+| 12 | Add the manifest, the icons and the tags an iPhone needs, so that Tyler has its own name and icon on the home screen and opens from there without the address bar. | |
+| 13 | Handle a chat that is cut off: when the user comes back, load the chat history and the day's records again. Find out what the server does with a run when the phone drops the request, and say it in the PR with how it was checked. | |
+| 14 | Write the user docs: which phones and browsers are supported, how to add Tyler to the home screen, how to sign in, and what to do when the token is replaced on the server. | |
+| 15 | **Check on the phones:** the full manual check on the Galaxy S25 Ultra in both browsers and on an iPhone, and the size of the smallest supported iPhone. The PR names the phones, their system and browser versions, and the sizes (FE-09). | The check itself |
+| PC | **[The PC check](#the-pc-check), mandatory:** the desktop app still runs on a PC with this PR's changes. | |
+
+### PR C: serving on the server
+
+| | Step | Needs the maintainer |
+|---|---|---|
+| 16 | Write the design for what a deploy ships. | Approval |
+| 17 | Make Caddy on the server serve the built files over HTTPS beside `/api`, with the same security headers as on the development machine: its Caddyfile imports the two shared files in `caddy/`. Start the backend container with the forwarded-headers setting of D13. The page files need no token, and every `/api` request still needs the token or the cookie. | |
+| 18 | Make a deploy ship the frontend and the backend together, so that a rollback restores both. Change the Terraform and bootstrap files to match, and update the deployment guide. | |
+| PC | **[The PC check](#the-pc-check), mandatory:** the desktop app still runs on a PC with this PR's changes. | |
+
+### For every PR
+
+- [The PC check](#the-pc-check) is made on the PR's last commit. It is mandatory.
+- The checks in `CLAUDE.md` are run for every area the PR touches.
+- `/code-review` runs on the branch before the PR is opened. The maintainer decides each finding.
+
+## How the steps cover #123
+
+| Criterion in #123 | Steps |
+|---|---|
+| **Opening the app on a phone** | |
+| The app's address opens Tyler in the three browsers. | 5, 7, 17 |
+| Tyler can be added to the home screen with its own name and icon, and opens without the address bar. | 12 |
+| The first open asks for the token. The right token opens Tyler and is not asked for again. A wrong one is refused. | 3, 6 |
+| The user can sign the phone out from inside the app. | 3, 6, and #130 for a request from another tab (D15) |
+| The app asks for the token again when the server no longer accepts what the phone holds. | 6 |
+| **Keeping the token** | |
+| The token is in an `HttpOnly`, `Secure` cookie, and not in the browser's storage. | 3 |
+| The cookie lasts 90 days, and every use renews it. | 3, 4 |
+| A request that a page on another website makes to `/api` is refused. | 4 |
+| The token is in no URL and no log. | 3, 6 |
+| **Using it** | |
+| The four screens work in portrait, down to the smallest supported iPhone. | 10 |
+| The on-screen keyboard does not cover the chat input. | 11 |
+| No desktop window buttons are shown in a browser. | 11 |
+| A chat that is cut off loads the history and the day's records again. | 13 |
+| **The server** | |
+| The server serves the built frontend over HTTPS on the API's origin, and the page files need no token. | 17 |
+| The pages are served with a `Content-Security-Policy` header. | 7, 17 |
+| A deploy ships the frontend and the backend together, and a rollback restores both. | 18 |
+| **The desktop app** | |
+| The desktop app and `npm run dev` work as before, and never show the token screen. | 5, 8, and the PC check of each PR |
+| **Checks and docs** | |
+| UI tests cover the browser start. | 8 |
+| Java tests cover the new endpoint and the cookie check. | 8 |
+| The PR says what the server does with a run when the phone drops the chat request. | 13 |
+| The PR records the manual check on the real phones. | 9, 15 |
+| The size of the smallest supported iPhone is checked. | 15 |
+| The docs say which phones are supported, how to add Tyler to the home screen, how to sign in, and what to do when the token is replaced. | 14 |
+| The docs say how to serve the app to a phone from the development machine. | 8 |
+
+## What only the maintainer can do
+
+- **Approve the two designs,** in steps 2 and 16.
+- **Check on the real phones,** in steps 9 and 15. That includes installing the root certificate of Caddy's local certificate authority on each phone.
+- **Decide each review finding.**
+- **Switch the server on,** after the three PRs and #130 (D15).
+
+## Not known yet
+
+- **Whether adding Tyler to the home screen from the development machine behaves as it will from the server.** The development machine has a private certificate, and Android may treat such a site differently when it is added to the home screen. Only the phones can show it, once step 12 has added the manifest. The answer decides whether step 15 can be done in full before the server is switched on.
+- **What the server does with a run when the phone drops the chat request.** Step 13 finds out.
+- **When an iPhone is checked, and which one.** D14 leaves the iPhone out of step 9 for now. Step 15 asks for an iPhone again.
+- **Whether signing in works in Safari on an iPhone.** The sign-in of PR A was run in Chromium on the development machine and in the Galaxy's two browsers, which are built on the same engine. It was run in no Safari.
+- **Whether Safari drops the cookie of a request that the page cancelled.** Signing out relies on it. It was tried in Chrome on the development machine only.
+- **Whether an iPhone accepts Caddy's certificate for an IP address.** Apple's requirements speak only of a name in the certificate. The Galaxy accepted it in step 9. If the iPhone does not, the phones need a name for the machine that they can turn into its address. The first check on an iPhone finds out.
+- **What the Galaxy calls the settings for a root certificate.** No page of Samsung's was found for it, so the [phone guide](../guides/PHONE_DEVELOPMENT.md) has Google's names. The guide gets the Galaxy's names when the maintainer gives them.
+
+## Not part of this work
+
+#123 lists what is left out. In short: native apps and app stores, use without a connection, a layout for a phone on its side and for tablets, accounts, encrypting the files on the server (#81), the desktop app using the server, and switching the server on.
+
+## Execution record
+
+An entry is added here when a step is done.
+
+### 2026-11-26 The plan is set up
+
+This document was written from #123. No code is changed. Step 2, the design for PR A, is next.
+
+### 2026-11-26 Step 2: the design for PR A
+
+The maintainer said "approve the design, start step 3" (D12). On that day this document held the design's six questions and not its answers. The answers under [PR A](#pr-a) were written after the approval, so the maintainer had not read them when approving. Any of them can still change.
+
+### 2026-11-26 Step 3: the sign-in and sign-out endpoints
+
+- **The endpoints:** `POST /api/session` sets the cookie, and `DELETE /api/session` expires it. They are in `SessionController`, and `AccessTokenCookie` makes the cookie.
+- **The token:** `ApiAccessToken` now reads the configured token and compares it. `ApiAccessTokenFilter` uses it and behaves as before.
+- **Not yet:** the filter does not accept the cookie. That is step 4, so a browser cannot use the cookie until then.
+- **Tests:** `ApiAccessTokenTest`, `AccessTokenCookieTest` and `SessionControllerTest` are new. The test of a malformed token moved from `ApiAccessTokenFilterTest` to `ApiAccessTokenTest`, with the code it tests. The new tests were run against a cookie without `Secure`, without the check for a configured token, and with a second `Set-Cookie` header added instead of the first replaced: five of them failed, and they pass on the real code.
+- **Checks:** `mvn clean test` passed with 933 tests, 5 of them skipped. The backend was also started from its JAR the way the desktop launcher starts it, and called over HTTP: signing in without a token and with a wrong one got 401 and no cookie, the right token got 204 and the cookie, a request with the token header still worked, signing out got 204 and the expired cookie, and the backend's output did not hold the token.
+- **Docs:** the developer guide lists the two endpoints. That was a part of step 8.
+
+### 2026-11-26 Step 4: the filter accepts the cookie
+
+- **The filter:** a request without the token header is let in when it carries the cookie and `SameOriginCheck` finds that the server's own page started it. Each such request sets the cookie again. A request with the header is judged by the header alone.
+- **Refusals:** a cookie request from elsewhere gets the same 401 as a request with no token, and its own line in the log.
+- **One point of the design changed while it was built:** `Sec-Fetch-Site` decides alone when the browser sends it, and `Origin` is looked at only when it does not. The first text of answer 2 asked for both. A page cannot set `Sec-Fetch-Site`, so `Origin` adds nothing where the browser sends it.
+- **Tests:** `SameOriginCheckTest` is new. `ApiAccessTokenFilterTest`, `AccessTokenCookieTest` and `SessionControllerTest` gained the cookie cases, with a request from another website among them. The tests were run against code broken in six ways: no check of where the request came from, no renewal, a cookie that lets a wrong header in, a looser `Sec-Fetch-Site` rule, a looser `Origin` rule, and a second `Set-Cookie` header on signing out. Twelve test cases failed, and they pass on the real code.
+- **Checks:** `mvn clean test` passed with 958 tests, 5 of them skipped. The backend was started from its JAR the way the desktop launcher starts it and called over HTTP, and 13 of 13 checks held. The header works as before, also with the `Origin: null` of the desktop window. The cookie is accepted and renewed from the server's own page. It is refused from another website, from an address typed into the browser, with another value, and beside a wrong header. Signing out with the cookie leaves one expired cookie. The backend's output does not hold the token.
+- **Found:** behind a proxy, signing in and every write get 403 from the CORS handling. That is [Q1](#q1-decided-as-d13). Step 4 does not change it.
+- **Docs:** the developer guide says when the cookie is accepted, and the deployment guide names the cookie beside the header.
+
+Step 5 is next. Q1 has to be decided before step 7.
+
+### 2026-11-26 Step 5: the third way to start
+
+- **What was there already:** a page that is not loaded from a file started without an address and without a token, so it called its own origin. A built page that a web server serves therefore started before this step. Nothing named that way of starting, and nothing tested it.
+- **The change:** `startup.ts` names the three ways, `desktop`, `development` and `served`, and tells them apart by how the page was loaded and whether it is a built page. `main.tsx` uses it. Only the desktop app is given an address and a token, as before. `npm run preview` counts as `served`; its proxy adds the token as in development.
+- **Not changed:** `vite.config.ts`. The table above named it for this step, and it needed nothing.
+- **Tests:** `tests/startup.test.ts` is new, with each of the three ways and the desktop app's two failures. The test of a page that sends no token moved there from `tests/api.test.ts`. Against start-up code broken in two ways, six of its nine cases failed.
+- **Checks:** `npm run check` passed: format, lint, types, 104 UI tests, 23 start-up tests, 3 version tests and the build. Each way was also opened in a real Chromium, against the real backend:
+  - **Served:** a plain web server served the built page and passed `/api` on without adding a token. The page started and called its own origin, three requests with 401 each. After a sign-in from inside the page with the token in the header, the browser held the cookie as `HttpOnly`, `Secure`, `SameSite=Strict` and host only, and page script could not read it. After a reload the same three requests got 200, with the cookie and without the token header. After signing out, the next request got 401 and the browser held no cookie.
+  - **Desktop:** the built page was loaded from a file with the repository's preload script. Its three requests went to its own backend with the token header and got 200, and no cookie was sent or set.
+  - **Development:** the launcher that `npm run dev` runs was started, and the address Vite printed was opened. The requests went to the page's own origin and got 200, and the page sent no token header.
+- **What these do not show:** the served check ran over plain HTTP on 127.0.0.1, which Chromium treats as secure. It does not stand in for the check with Caddy over HTTPS in step 9, and it does not meet Q1. The desktop check is not the PC check: it used a hidden window and not the app itself.
+
+Step 6 is next.
+
+### 2026-11-26 Step 6: the token screen and signing out
+
+- **A change to the backend came first.** The backend already answered 401 when a model provider rejects its API key, so the page could not take every 401 for "sign in again". The filter's own 401 now carries `WWW-Authenticate: TylerToken`, and no other 401 does.
+- **The token screen:** `TokenScreen` asks for the token in a password field, as the provider key forms do. It trims what was pasted, checks that it is 64 characters of `0` to `9` and `a` to `f`, and sends it once in the header. A wrong token, a value that cannot be a token and an unreachable server each get their own message, and what was entered stays in the field. The page keeps the token in that field only.
+- **Who shows what:** `SessionGate` shows the token screen or the app on a served page, and always the app in the other two ways of starting. `useSession` owns whether the browser is signed in.
+- **The start:** a served page starts as if signed in and asks the backend nothing about it, so a browser that signed in before opens the app with no extra request. The first refusal brings up the token screen. On a browser that is not signed in, the app's frame therefore shows for a moment before the token screen.
+- **A refusal that comes late:** an answer to a request sent before a sign-in does not sign the browser out again. On a slow connection a start-up request can be answered after the user has signed in.
+- **Signing out:** Settings has a "This browser" card with a Sign out button, on a served page only. When the server cannot be reached, it says that the browser is still signed in.
+- **After signing in, the app is started afresh,** so it loads its data again. Text that was being typed when the server stopped accepting the browser is lost.
+- **Tests:** `tests/session/SessionGate.test.tsx` is new and runs the real API module against a stand-in for the backend. It covers a browser that is not signed in, one that still is, the right token, a wrong one, a malformed one, a second submit, an unreachable server, a server that stopped accepting the browser, a 401 of another kind, a late refusal, signing out, a sign-out that cannot reach the server, and the two other ways of starting. Against code broken in seven ways, ten test cases failed. `ApiAccessTokenFilterTest` and `ApiKeyExceptionHandlerTest` check the new header and its absence.
+- **Checks:** `mvn clean test` passed with 958 tests, 5 of them skipped. `npm run check` passed: format, lint, types, 119 UI tests, 23 start-up tests, 3 version tests and the build. The page was then used in a real Chromium against the real backend:
+  - **Served:** a browser that is not signed in got the token screen, at the size of a phone and with no sideways scrolling. A wrong token and a malformed one each got their message. The right token opened the app, with one request to `/api/session`, the token in no address and on no other request, the cookie `HttpOnly`, `Secure` and `SameSite=Strict`, and nothing in the page's storage or markup. A reload opened the app without asking. Sign out in Settings brought the token screen back, left no cookie, and the next request got 401.
+  - **Desktop and development:** both opened the app, showed no token screen, and offered no Sign out in Settings.
+- **Also done here:** the UI tests that step 8 lists. What is left of step 8 is the guide to Caddy and its root certificate, which needs step 7.
+- **Docs:** the developer guide says what the served page does and names the new header.
+
+Step 7 is next. It needs Q1 decided first.
+
+### 2026-11-27 Step 7: Caddy on the development machine
+
+- **Q1 was decided first.** Asked before the step began, the maintainer chose A, forwarded headers (D13).
+- **The Caddy files** are in `caddy/`:
+  - **`site.caddy`** serves the built frontend and passes `/api/*` to the backend. Every answer gets three headers: the policy `default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`. The page itself also gets `Cache-Control: no-cache`, so a phone uses a new build on its next open. A path that is no file gets 404, not the page.
+  - **`logging.caddy`** removes `X-Tyler-Token` from Caddy's log.
+  - **`Caddyfile.development`** imports both, takes the address from `TYLER_SITE_HOST`, and has Caddy's own certificate authority sign the certificate.
+- **The launcher:** `npm run phone` builds the frontend, starts the backend, and starts Caddy in front of it. It is a third mode of `scripts/dev.cjs`, beside `npm run dev` and `npm run preview`, and `scripts/phone-front.cjs` holds what is its own.
+  - **The fixed token** comes from `TYLER_ACCESS_TOKEN`. `startBackendProcess` takes a token from its caller for this. Without one it makes a new token for each start, as before, and it still never uses a token that is only in the environment.
+  - **The backend** gets `--server.forward-headers-strategy=native` (D13) and still listens on this machine only.
+  - **Caddy** gets the address, the built frontend and the backend's address, and not the token.
+  - **A missing or malformed setting** stops the launcher before anything starts, with a message that names it and never shows the token.
+- **One point of the design changed while it was built:** answer 6 said one shared file. There are two, because Caddy takes a log setting only in its global options.
+- **Found while building:**
+  - **Caddy logs a request's headers with every error.** With the backend down, a sign-in put the token into Caddy's log. Caddy hides the cookie headers itself, and not a header of ours. The filter in `logging.caddy` is the answer, and answer 4 says so now.
+  - **Caddy does not set `X-Forwarded-Port`, and passes on one that a client sends.** The backend believes that header. `site.caddy` sets it. Without that line, a site on a port other than 443 got 403 for every sign-in and write.
+- **Not decided by the maintainer,** and open to change:
+  - The token comes from the environment and is kept in no file.
+  - Starting Caddy does not put its root certificate into this machine's trust store (`skip_install_trust`); `caddy trust` does it by hand.
+  - The text of the policy, `no-referrer`, and `no-cache` on the page.
+  - No `Strict-Transport-Security` header. On a development machine it would force HTTPS on every port of that name for as long as it says. PR C can decide it for the server.
+  - The folder `caddy/`, the command `npm run phone` and the variable `TYLER_SITE_HOST`.
+- **Tests:** `tests/electron/phone-front.test.cjs` and `tests/electron/dev-launcher.test.cjs` are new, and `backend-process.test.cjs` gained the caller's token. The helper that runs a real launcher up to its backend call moved from `relative-paths.test.cjs` to `support/run-launcher.cjs`, and both tests use it. Against launcher code broken in sixteen ways, at least one test failed each time.
+- **Checks:** `npm run check` passed: format, lint, types, 119 UI tests, 51 start-up tests, 3 version tests and the build. No Java or Python changed, so their checks were not run again. Caddy 2.11.9, the version the server runs, found the configuration valid and formatted. Then the real launcher, the real backend, that Caddy with the repository's configuration and a real Chromium were run together, once with a name on port 443 and once with an IP address on port 8443. 43 of 43 checks held both times:
+  - **The launcher** called `caddy run` with the development configuration, and gave Caddy the three settings and not the token. When its front server stopped, it stopped the backend and ended.
+  - **The files:** the page, its script and its style sheet came with the headers above, an unknown path got 404, and no path led out of the built frontend.
+  - **Q1:** a sign-in as the page sends it got 204 and the cookie, and a write with the cookie passed. Forwarded headers that a client sent itself changed nothing. A write from another website was refused, and its preflight got 403.
+  - **Chromium:** the certificate came from Caddy's own authority for the name, and for the IP address. The page opened on the token screen with its styles, a wrong token got its message, and the right token opened the app. Over real HTTPS, Chromium kept the cookie under its `__Host-` name as `Secure`, `HttpOnly`, `SameSite=Strict` and host only, for 90 days. A write passed, a reload opened the app, and Sign out left no cookie. The token screen, the app and Settings broke no rule of the policy. An inline script, an inline style and a call to another site were each blocked.
+  - **The log:** Caddy's output never held the token. With the backend down, a sign-in got 502, and the line Caddy logged held neither the token nor its header, and showed the cookie as hidden. With an access log turned on for the check, the same held.
+  - **The same checks against a broken configuration:** without the log filter, the token was in Caddy's log. Without the forwarded port, signing in got 403 on port 8443, and on port 443 for a client that sent a port of its own.
+  - **The other two modes:** `npm run dev` and `npm run preview` were started and opened in Chromium, and worked as before.
+- **How the check differs from a phone:**
+  - Caddy listened on this machine only, so that Windows asked nothing and nothing outside could connect. It had no redirect from port 80.
+  - The launcher started a stand-in that had the real Caddy validate the launcher's call, and the check started the real Caddy itself.
+  - Chromium was told the name's address, and trusted the certificate by a check of its chain against Caddy's root, not by an installed root.
+  - So a phone on the network, the root certificate on a phone, the name a phone can open, and the Windows firewall are all left to step 9.
+- **Caddy is not installed on the development machine.** The check used a copy of the release in a temporary folder. Step 9 needs it installed.
+- **For step 8:** the guide has to say that Windows asks once whether Caddy may accept connections, that ports 80 and 443 must be free unless the address names another port, where the root certificate is, and what `caddy trust` and `caddy untrust` do. No CI job runs Caddy, so nothing checks the files in `caddy/` on a pull request.
+- **Docs:** the developer guide has the command, the two variables, the folder, and what a proxy in front of the backend must do.
+
+Step 8 is next. What is left of it is the guide to the root certificate on the phones.
+
+### 2026-11-27 Step 8: the guide for a phone
+
+- **What was left of the step** was the guide. The Java tests came with steps 3 and 4, the UI tests with step 6, and the endpoints were in the developer guide since step 3.
+- **The guide** is [docs/guides/PHONE_DEVELOPMENT.md](../guides/PHONE_DEVELOPMENT.md). It goes from installing Caddy to removing the root certificate again:
+  - Installing Caddy, making the token once, and choosing the address.
+  - Starting, and letting Windows Firewall pass Caddy.
+  - The root certificate: where Caddy keeps it, that only `root.crt` is copied, and that `root.key` never leaves the machine.
+  - Installing, trusting and removing the root on an iPhone, and installing and removing it on an Android phone.
+  - Opening Tyler on the phone, this machine's own browser, what to do when the check is over, and what to check when it does not work.
+- **Other docs:** the developer guide points to the guide and no longer repeats its commands, the documentation index lists it, and `Caddyfile.development` names it.
+- **A note of step 7 was wrong.** It said ports 80 and 443 must be free unless the address names another port. Port 80 is needed either way, and the guide says so.
+- **Checked by running Caddy 2.11.9 on the development machine,** listening on that machine only:
+  - **The certificates:** the root is valid for 3600 days, the intermediate for 7 days and the site's certificate for 12 hours. The site's certificate names the site, as a name or as an IP address, and is marked for use by a server. That meets what Apple's page asks of a certificate for a name.
+  - **Port 80:** Caddy answers plain HTTP there with a redirect to HTTPS, also to another port when the address names one. With port 80 held by another program, Caddy ends with a `bind` error.
+  - **`caddy trust`:** Caddy's admin address gives out the root while installing it is switched off, which is where that command takes it from.
+  - **The messages** the guide quotes are the launcher's own.
+- **Taken from the makers' pages:** the iPhone steps from three of Apple's support pages, the Android steps from Google's page and a note in Android's developer pages, and Caddy's install methods, folders and commands from Caddy's documentation and from the help of the program itself. The winget package was looked up and exists.
+- **Not done, so not known to work as written:**
+  - No step was followed on a phone. Step 9 is where that happens.
+  - `caddy trust` and `caddy untrust` were not run, because they change the machine's trust store.
+  - The firewall question was not seen, because the step 7 check avoided it on purpose. The firewall and network-profile steps are from how Windows works, and Caddy's install page says the firewall may need a rule.
+  - Caddy was not installed with any of the three package managers.
+- **Not found:** a page of Samsung's with the Galaxy's menu names. The guide gives Google's names and says that the search of Settings finds the entries. This and two more questions for step 9 are under [Not known yet](#not-known-yet).
+- **On the development machine, Windows has the network as `Public`.** The guide's firewall step covers that case. It has to be dealt with before step 9.
+- **Checks:** no code changed. Every relative link in the docs was checked, and the eight outside links of the guide opened.
+
+Step 9 is next. It is the maintainer's check on the phones.
+
+### 2026-11-29 Step 9: the check on the Galaxy
+
+- **The maintainer made the check on the Galaxy,** in Chrome and in Samsung Internet, against the development machine. `npm run phone` served Tyler there, and the phone had Caddy's root certificate. The maintainer reported:
+  - Both browsers opened Tyler without any issue.
+  - A wrong token was refused.
+  - Tyler was still signed in after the browser was closed and opened again.
+  - Sign out brought back the token screen.
+- **What that settles:**
+  - **Samsung Internet accepts a root certificate that the user installed,** as Chrome does. This was a question under [Not known yet](#not-known-yet).
+  - **An IP address works as the address on the Galaxy.** `TYLER_SITE_HOST` was the machine's IP address, and Caddy made its certificate for it.
+  - **Signing in works from a real phone over the network,** with the forwarded headers of D13 and the cookie over HTTPS.
+- **Seen on the development machine during the check,** not reported by the maintainer:
+  - Caddy 2.11.9 was installed with winget.
+  - Windows had the network as private, and its firewall had rules that allow Caddy on private networks.
+  - So the guide's steps for installing Caddy, the network and the firewall led to a set-up that works.
+- **Two things stopped the start, and the guide has a line for each now:**
+  - **PowerShell refused to run `npm`,** because the machine does not allow script files. `npm.cmd run phone` started it.
+  - **The token variable did not hold a token.** The launcher's message gave its length, 11 characters, and nothing started. That is the length of the placeholder text in the start commands.
+- **The maintainer's remark on the layout:** it looks very dense, like on a PC. The phone shows the desktop layout, with the sidebar beside the content and the calendar panel beside the chat. The page has the tag that tells a phone to use its own width, so nothing of PR A is at fault. Step 10 makes the layout.
+- **Not checked, or not given:**
+  - **The iPhone.** No check was made on one.
+  - **Version numbers.** Asked afterwards, the maintainer named the phone as a Galaxy S25 Ultra with the newest system version and the newest versions of both browsers, kept so by automatic updates. No version number was given.
+  - **The Galaxy's names for the certificate settings,** and whether the guide's Android steps were followed as written.
+
+- **The iPhone is left out for now (D14).** Told that no check was made on an iPhone, the maintainer said to ignore the iPhone: none is at hand, and the Galaxy is enough at the moment. This is read as putting the check off. The iPhone stays a supported phone (D6), and [Not known yet](#not-known-yet) lists what its check has to show.
+
+Step 9 is done as far as D14 asks. The PC check and the review are next, and then PR A is opened.
+
+### 2026-11-29 Before PR A: the PC check, the checks and the review
+
+- **The PC check, part 1.** Asked to start the desktop app from the branch with `npm run electron`, open the four screens and send one chat message, the maintainer reported that it runs and works. The PC has Windows 11 Home, build 26300. This was before the review, so it has to be repeated if a finding changes the app's code.
+- **The PC check, part 3, and the other checks:**
+  - `mvn clean package` ended with `BUILD SUCCESS`: 958 tests, no failure, no error, 5 skipped. The skipped ones are in the file sandbox and provider key tests, which this work does not touch.
+  - `npm run check` passed: format, lint, types, 119 UI tests, 51 start-up tests, 3 version tests and the build.
+  - Caddy 2.11.9, installed on the development machine, found the three files in `caddy/` valid and formatted.
+  - No Python changed, so the Python checks were not run.
+- **The PC check, part 2,** CI's "Windows packaged smoke" job, runs when the PR is open.
+- **`/code-review` ran on the branch** and made seven findings. Each was checked against the code, and each can happen as described. The maintainer decides each:
+  1. **Signing out can be undone by a request that is still under way.** The filter renews the cookie on every cookie request, a chat among them, and that answer can arrive after the answer to signing out.
+  2. **`npm run preview` shows Sign out,** and it leads to a token screen that takes any well-formed token, because the preview's proxy holds the real one.
+  3. **A browser that keeps no cookies** gets the token screen back after the right token, with no message.
+  4. **`npm run phone` prints `Caddy serves Tyler at`** as soon as the Caddy process exists, also when Caddy then fails to start.
+  5. **On Windows, a token variable written in small letters reaches Caddy's environment.** The launcher reads the variable in any case and removes it in capitals only. Tried in Node: the child process got the value.
+  6. **FE-10 in the frontend standards** still says that `apiFetch` sends the per-launch token on every request.
+  7. **The status 401 is a bare number** in the two new places that compare with it.
+- **The maintainer asked for the PR to be opened first,** with the findings shown as comments on it. So PR A is opened with the seven findings undecided and none of them fixed.
+
+### 2026-11-29 PR A: the seven findings are decided
+
+PR A is [#125](https://github.com/phanmi/tyler_agent/pull/125). Each finding is a comment on a line of it, with its options.
+
+- **The PC check, part 2.** On the PR as it was opened, CI's "Windows packaged smoke" job passed. "Build and test" and "Backend container smoke" passed too.
+- **A second review.** An automated review of the PR as it was opened looked through all seven findings and confirmed each. It rated finding 1 as blocking and the other six as minor. For finding 1 it asked for more than was proposed: a fix in the backend, because cancelling in the page does not cover a request from another tab.
+- **The decision.** The maintainer decided each finding as it was proposed. For finding 1 that was after the second review's reply, so the backend stays as it is.
+
+What was done for each finding:
+
+1. **Signing out cancels the page's requests.** `apiFetch` gives every request the signal of one `AbortController`. `signOut` aborts it and puts a new one in its place, and then sends `DELETE /api/session`. A request with a signal of its own is cancelled by either.
+   - **Added to what was proposed:** `signOut` cancels a second time when the backend has answered. That covers a request begun while the answer was on its way, such as a tap on another screen. Its answer would set the cookie again in the same way. This addition is the agent's. The maintainer was told of it and then asked for the changes to be committed, with no word on it.
+   - **A failed sign-out** leaves the page signed in, with the requests from before it cancelled. A cancelled chat shows `Error: Cancelled because this browser signed out`.
+   - **Tried in a real browser.** In Chrome 158 on the development machine, a stand-in backend sent the renewed cookie with a slow answer, as the filter does. Without cancelling, the browser held the cookie again once the slow answer had arrived, after signing out had removed it. That is the finding. With cancelling, the browser did not get the cookie back. The stand-in spoke plain HTTP on `localhost`, not HTTPS through Caddy.
+   - **Not covered:** a request that another tab has under way. Its answer can still set the cookie again after signing out. #123 says that after signing out "the phone holds nothing the server accepts". Told of this limit, the maintainer said to tick that criterion in the PR. That this counts the criterion as met with the limit known is the agent's reading. No issue is opened for the other tab.
+   - **A browser needs `AbortSignal.any` for this,** which Chrome has from version 116 and Safari from version 17.4.
+2. **`npm run preview` shows Sign out: not fixed.** The developer guide says so and says why it is of no use there.
+3. **A browser that keeps no cookies:** the phone guide's troubleshooting table has a row for it.
+4. **The launcher's line** is now `Starting Caddy for https://<the address>`, in the launcher and in the phone guide.
+5. **The token variable in small letters:** `caddyEnvironment` leaves the token out under every spelling of the variable's name.
+6. **FE-10** has the proposed wording.
+7. **The status 401** is `UNAUTHORIZED_STATUS` in `api.ts`, used in both places. The older bare `500` in `isInvalidSettingsFile` was not part of the decision and is unchanged.
+
+- **Tests.** Two UI tests are new, for finding 1, and the launcher test for Caddy's environment now runs for both spellings of the name. Each was shown to catch its bug: with the first cancel taken out, with the second taken out, with the aborted controller left in place, with a caller's own signal dropped, with the page's signal dropped for a request that has its own, and with the token removed in capitals only, a test failed each time.
+- **Checks.** `npm run check` passed: format, lint, types, 121 UI tests, 52 start-up tests, 3 version tests and the build. No Java and no Python changed, so those checks were not run.
+- **The PC check, made again.** Findings 1 and 7 changed `api.ts`, which the desktop app uses for every request, so the check was due again.
+  - **Part 1:** asked to start the desktop app from the branch again, the maintainer reported the check done, with no detail beyond that. That it covered the four screens and one chat message, as part 1 asks, is the agent's reading.
+  - **Part 2** runs when the changes are on the PR. Its result is in the PR's list of checks.
+  - **Part 3** is the `npm run check` above.
+
+### 2026-11-29 PR A: the other tab goes to #130
+
+- **The PC check, part 2, on the fixes.** With the three commits of the fixes on the PR, CI's "Windows packaged smoke" job passed. "Build and test" and "Backend container smoke" passed too.
+- **The automated review ran again,** on the PR with the fixes.
+  - It found the six minor findings fixed or documented.
+  - It raised finding 1 once more, as its only finding, for a request from another tab. The page's cancelling cannot reach such a request, so it called #123's sign-out criterion "not met as written".
+  - It asked for the order of signing out and renewing to be kept on the server, or by something as reliable between tabs, and for a test with two pages.
+  - Two of its launcher tests could not run in its own environment. CI ran them, and they passed.
+- **The finding was checked in a real browser, and it is valid.** It is the limit that the entry above lists as not covered. The check ran in Chrome 158 on the development machine, with two tabs and a stand-in backend that sends the renewed cookie with a slow answer, as the filter does:
+  1. Tab A signed in and opened tab B. Tab B sent a slow request.
+  2. Tab A signed out. The browser's next request came without the cookie.
+  3. The answer to tab B's request arrived. The browser's next request came with the cookie again.
+
+  The stand-in spoke plain HTTP on `localhost`, and no phone was used.
+- **The maintainer was given three ways on:**
+  1. keep PR A as it is and open a follow-up issue for signing out on the server, which was proposed;
+  2. fix it in PR A, with a design first and then work on the backend;
+  3. leave it unfixed, with no issue.
+- **The decision is the first (D15).** The maintainer gave it by repeating the proposal, which ended with fixing the case before the server is switched on. That this last part belongs to the decision is the agent's reading.
+- **[#130](https://github.com/phanmi/tyler_agent/issues/130) is open:** "Sign out on the server, so a late answer cannot undo it".
+  - It asks for a design first, and for the test with a second page that the review asked for.
+  - Its candidate gives each sign-in an ID of its own in the cookie, and the server remembers the IDs that signed out. That would change D4.
+  - The candidate and the issue's acceptance criteria are the agent's drafts. The maintainer has not confirmed them.
+- **On the PR,** the decision is a reply in the review's thread on `api.ts`. The description links #130 under the sign-out criterion. The criterion stays ticked, as the maintainer asked before #130 was opened. Nothing was said about the tick after that, so keeping it is the agent's reading.
+- **The PC check.** This entry's commit changes this document and nothing else, so the maintainer was not asked to make part 1 again. That part 1 stands as it was made after the fixes is the agent's reading. Part 2 runs again on the commit.

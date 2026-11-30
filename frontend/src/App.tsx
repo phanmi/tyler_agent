@@ -11,12 +11,17 @@ import type { View } from './components/layout/Sidebar'
 import TitleBar from './components/layout/TitleBar'
 import WorkoutPage from './components/workout/WorkoutPage'
 
-// App is the component-tree root and the single source of truth for message state.
+interface AppProps {
+  // Given only on a page that signed in with the access token; Settings then offers signing out.
+  onSignOut?: () => Promise<void>
+}
+
+// App is the root of the application's own screens and the single source of truth for message state.
 // Message state is shared by the list and the composer:
 // the list renders the history,
 // and the composer appends new messages.
 // Their common parent owns the state to keep both views consistent.
-export default function App() {
+export default function App({ onSignOut }: AppProps) {
   // messages: append new messages to the conversation history.
   const [messages, setMessages] = useState<Message[]>([])
   // isLoading: disable input and show a thinking indicator while waiting for a reply.
@@ -190,7 +195,7 @@ export default function App() {
           ) : view === 'workout' ? (
             <WorkoutPage />
           ) : (
-            <SettingsPage llm={llm} />
+            <SettingsPage llm={llm} onSignOut={onSignOut} />
           )}
         </main>
       </div>

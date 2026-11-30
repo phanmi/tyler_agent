@@ -1,0 +1,13 @@
+# Keeps the access token out of Caddy's log. Every Caddyfile that serves Tyler imports this file
+# in its global options.
+#
+# Caddy logs a request's headers with every error it reports, for example when the backend is
+# down, and in an access log if one is ever turned on. It hides Cookie and Set-Cookie on its own,
+# but X-Tyler-Token is a header it does not know, and signing in sends the token there.
+#
+# This covers the default log only. A log that is given its own format needs the same filter.
+log {
+	format filter {
+		request>headers>X-Tyler-Token delete
+	}
+}

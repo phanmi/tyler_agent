@@ -1,11 +1,13 @@
 package org.tyler.exceptionHandler;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.tyler.exceptionHandler.exception.ApiKeyMissingException;
 import org.tyler.exceptionHandler.exception.ProviderAuthException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * Verifies that {@link ApiKeyExceptionHandler} maps a missing key to HTTP 400 and a rejected key to HTTP 401.
@@ -28,5 +30,7 @@ class ApiKeyExceptionHandlerTest {
 
         assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
         assertEquals("This API key is invalid or unavailable", response.getBody().error());
+        // Only the access-token filter's 401 names a challenge; a page signs out on that one alone.
+        assertNull(response.getHeaders().getFirst(HttpHeaders.WWW_AUTHENTICATE));
     }
 }
