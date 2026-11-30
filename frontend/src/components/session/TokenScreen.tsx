@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { ACCESS_TOKEN_PATTERN, ApiError } from '../../api'
+import { ACCESS_TOKEN_PATTERN, ApiError, UNAUTHORIZED_STATUS } from '../../api'
 
 interface TokenScreenProps {
   // Resolves when the backend accepted the token; the caller then replaces this screen.
@@ -14,7 +14,7 @@ const UNREACHABLE = 'Could not reach the server. Check the connection and try ag
 
 // A wrong token is told apart by its status, not by the wording of the backend's message.
 function messageFor(error: unknown): string {
-  if (error instanceof ApiError) return error.status === 401 ? WRONG_TOKEN : error.message
+  if (error instanceof ApiError) return error.status === UNAUTHORIZED_STATUS ? WRONG_TOKEN : error.message
   return UNREACHABLE
 }
 

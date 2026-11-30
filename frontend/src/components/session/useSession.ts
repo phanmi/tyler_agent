@@ -9,7 +9,7 @@ export interface SessionController {
   signIn: (token: string) => Promise<void>
   // Resolves once the backend expired the cookie. Rejects when it did not confirm: the page then
   // stays signed in, unless the answer refused the access token, which signs it out as any
-  // such answer does.
+  // such answer does. Either way it cancels the requests the page had under way (see api.ts).
   signOut: () => Promise<void>
 }
 

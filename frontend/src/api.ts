@@ -15,6 +15,10 @@ export const ACCESS_TOKEN_HEADER = 'X-Tyler-Token'
 // 32 random bytes written as lowercase hexadecimal; the backend accepts nothing else.
 export const ACCESS_TOKEN_PATTERN = /^[0-9a-f]{64}$/
 
+// The HTTP status of a refusal. The backend answers it to a missing or wrong access token, and a
+// request can also get it for a reason of its own (see ACCESS_TOKEN_CHALLENGE).
+export const UNAUTHORIZED_STATUS = 401
+
 // The backend names this in WWW-Authenticate when it refuses a request for want of the access
 // token, and on no other 401 (ApiAccessTokenFilter.CHALLENGE). A 401 without it is a request
 // that failed for its own reason, such as a model provider rejecting its API key.
@@ -26,6 +30,21 @@ const unauthorizedListeners = new Set<() => void>()
 // Counts sign-ins. A refusal that answers a request sent before the latest sign-in says
 // nothing about the session that sign-in started, so it is not passed on.
 let signIns = 0
+
+// The message of the error that a request fails with when signing out cancelled it.
+const CANCELLED_BY_SIGN_OUT = 'Cancelled because this browser signed out'
+
+// Cancels the requests that are under way when the browser signs out. Every request carries its
+// signal. Signing out aborts it and puts a new one in its place, so that later requests run.
+// The reason: the backend puts the renewed sign-in cookie on an answer before it works on the
+// request, so an answer that came in after signing out would sign the browser in again. A
+// browser drops the answer to a cancelled request, and the cookie with it.
+let requestsUnderWay = new AbortController()
+
+function cancelRequestsUnderWay(): void {
+  requestsUnderWay.abort(new DOMException(CANCELLED_BY_SIGN_OUT, 'AbortError'))
+  requestsUnderWay = new AbortController()
+}
 
 // Subscribe to the backend refusing the access token. Returns the unsubscribe function.
 export function onUnauthorized(listener: () => void): () => void {
@@ -56,13 +75,15 @@ export function configureApiBaseUrl(baseUrl: string, token: string): void {
   accessToken = token
 }
 
-// Every backend request goes through here so none can miss the access token, and so a refusal
-// of the token is noticed whichever request meets it.
+// Every backend request goes through here so none can miss the access token, so a refusal of
+// the token is noticed whichever request meets it, and so signing out can cancel it.
 async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers)
   if (accessToken) headers.set(ACCESS_TOKEN_HEADER, accessToken)
+  // A caller's own signal still cancels its request.
+  const signal = init.signal ? AbortSignal.any([init.signal, requestsUnderWay.signal]) : requestsUnderWay.signal
   const sentAfterSignIn = signIns
-  const res = await fetch(`${apiBase}${path}`, { ...init, headers })
+  const res = await fetch(`${apiBase}${path}`, { ...init, headers, signal })
   if (refusesAccessToken(res) && sentAfterSignIn === signIns) {
     for (const listener of [...unauthorizedListeners]) listener()
   }
@@ -70,7 +91,7 @@ async function apiFetch(path: string, init: RequestInit = {}): Promise<Response>
 }
 
 function refusesAccessToken(res: Response): boolean {
-  return res.status === 401 && res.headers.get('WWW-Authenticate') === ACCESS_TOKEN_CHALLENGE
+  return res.status === UNAUTHORIZED_STATUS && res.headers.get('WWW-Authenticate') === ACCESS_TOKEN_CHALLENGE
 }
 
 // ===== Signing a browser in and out =====
@@ -84,10 +105,15 @@ export async function signIn(token: string): Promise<void> {
   signIns += 1
 }
 
-// Sign this browser out: DELETE /api/session makes the backend expire the cookie.
+// Sign this browser out: DELETE /api/session makes the backend expire the cookie. The answer to
+// any other request would set the cookie again (see requestsUnderWay). So the requests under
+// way are cancelled before the backend is asked, and those begun while it answers are cancelled
+// when it has. The first ones stay cancelled when signing out then fails.
 export async function signOut(): Promise<void> {
+  cancelRequestsUnderWay()
   const res = await apiFetch(`/api/session`, { method: 'DELETE' })
   if (!res.ok) throw await apiError(res, 'Failed to sign out')
+  cancelRequestsUnderWay()
 }
 
 // Request body for POST /api/agent/chat.
