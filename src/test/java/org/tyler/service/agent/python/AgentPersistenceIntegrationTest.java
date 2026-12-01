@@ -263,6 +263,33 @@ class AgentPersistenceIntegrationTest {
         }
     }
 
+    /**
+     * What the frontend relies on when a chat is cut off, for example by a phone that put the page
+     * to sleep: nobody waits for the answer any more, and the run still finishes and is saved. A
+     * history read made meanwhile waits for the run and returns the finished exchange.
+     */
+    @Test
+    void runWhoseClientDroppedTheRequestFinishesAndAWaitingHistoryReadReturnsIt() throws Exception {
+        try (var app = new PersistenceTestApplication(workspace)) {
+            app.gate.pauseAfter("food.insert_all");
+            try (var phone = app.chatOnSocket("food")) {
+                assertTrue(phone.isConnected());
+                assertTrue(app.gate.entered.await(10, TimeUnit.SECONDS));
+            }
+            var history = app.getAsync(HISTORY);
+            var lane = app.context.getBean(ConversationLane.class);
+            await(() -> lane.queuedRequests() == 1);
+            assertFalse(history.isDone());
+            app.gate.release.countDown();
+            JsonNode saved = body(history.get(10, TimeUnit.SECONDS), 200);
+            assertEquals(2, saved.size());
+            assertEquals("food", saved.get(0).path("content").asText());
+            assertEquals("assistant", saved.get(1).path("role").asText());
+            assertEquals(1, app.get(FOOD_DATE).size());
+            assertEquals(1, app.gate.foodCalls.get());
+        }
+    }
+
     @Test
     void deadlineCancelsRemainingToolsAndLateCommitResultCannotContaminateNextRun() throws Exception {
         try (var app = new PersistenceTestApplication(workspace, "5s")) {
