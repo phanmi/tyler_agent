@@ -2,7 +2,14 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- viewport-fit=cover: on a phone the page reaches the screen's edges, and the styles keep
+         clear of the system's bars with env(safe-area-inset-*).
+         interactive-widget=resizes-content: the on-screen keyboard makes the page shorter, so the
+         chat field stays above it. Chrome and Samsung Internet follow this; Safari does not. -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
+    />
     <title>Tyler Agent</title>
   </head>
   <body>

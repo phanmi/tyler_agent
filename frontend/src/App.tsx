@@ -6,6 +6,7 @@ import MessageBubble from './components/chat/MessageBubble'
 import MessageInput from './components/chat/MessageInput'
 import SettingsPage from './components/settings/SettingsPage'
 import { findProvider, useLlmSettings } from './components/settings/useLlmSettings'
+import { isPhoneLayout } from './components/layout/phoneLayout'
 import Sidebar from './components/layout/Sidebar'
 import type { View } from './components/layout/Sidebar'
 import TitleBar from './components/layout/TitleBar'
@@ -39,8 +40,9 @@ export default function App({ onSignOut }: AppProps) {
   const [isHistoryLoading, setIsHistoryLoading] = useState(true)
   // view: switch between chat and settings using local state.
   const [view, setView] = useState<View>('chat')
-  // calendarOpen: expand or collapse the food calendar beside the chat.
-  const [calendarOpen, setCalendarOpen] = useState(true)
+  // calendarOpen: show or hide the food calendar. Beside the chat it starts open. In the phone
+  // layout it takes the chat's place while it is open (layout.css), so there it starts closed.
+  const [calendarOpen, setCalendarOpen] = useState(() => !isPhoneLayout())
 
   // Anchor at the end of the message list for automatic scrolling.
   const bottomRef = useRef<HTMLDivElement>(null)
@@ -142,7 +144,7 @@ export default function App({ onSignOut }: AppProps) {
 
         <main className="app-main">
           {view === 'chat' ? (
-            <div className="chat-view">
+            <div className={calendarOpen ? 'chat-view chat-view--calendar-open' : 'chat-view'}>
               {/* Main chat area. */}
               <section className="chat-pane card">
                 <header className="chat-pane__header">
@@ -188,6 +190,10 @@ export default function App({ onSignOut }: AppProps) {
               {/* Collapsible food calendar; closing it gives the chat more space. */}
               {calendarOpen && (
                 <aside className="calendar-panel">
+                  {/* Shown in the phone layout only, where the calendar hides the chat's header. */}
+                  <button type="button" className="calendar-panel__back" onClick={() => setCalendarOpen(false)}>
+                    ← Back to chat
+                  </button>
                   <FoodCalendar />
                 </aside>
               )}

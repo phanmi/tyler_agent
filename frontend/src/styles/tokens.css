@@ -51,4 +51,13 @@
   /* --- Layout dimensions --- */
   --titlebar-height: 40px;
   --sidebar-width: 200px;
+
+  /* --- Phone layout ---
+     The screens take their phone layout when the page is 700px wide or narrower. A media query
+     cannot read a variable, so each style sheet writes `(max-width: 700px)` itself, and
+     components/layout/phoneLayout.ts holds the same query for the code. */
+  /* Text in a field: iOS Safari zooms the page when a focused field's text is smaller. */
+  --font-touch-field: 16px;
+  /* The least height of a control that a thumb has to hit. */
+  --touch-target: 44px;
 }
