@@ -232,7 +232,7 @@ The PR's Verification section records the three results, and names the Windows v
 ## Not known yet
 
 - **Whether adding Tyler to the home screen from the development machine behaves as it will from the server.** The development machine has a private certificate, and Android may treat such a site differently when it is added to the home screen. Only the phones can show it, once step 12 has added the manifest. The answer decides whether step 15 can be done in full before the server is switched on.
-- **How Safari on an iPhone treats the on-screen keyboard.** Chrome and Samsung Internet make the page shorter, as the viewport tag asks. Safari does not follow that tag. It moves the page so that the field in use shows, and whether that leaves the chat usable is for the first check on an iPhone. No code was written for Safari without a phone to try it on.
+- **How Safari on an iPhone treats the on-screen keyboard.** Chrome on Android makes the page shorter, as the viewport tag asks, from version 108. Samsung Internet is built on the same engine, and whether it does the same is for the check on the Galaxy. Safari does not follow that tag. It moves the page so that the field in use shows, and whether that leaves the chat usable is for the first check on an iPhone. No code was written for Safari without a phone to try it on.
 - **Whether a phone leaves a chat request waiting for ever when it puts the page to sleep.** Step 13 acts when the request fails. A request that never ends would leave the screen at "Thinking...". Step 15 finds out, by locking the phone while Tyler answers.
 - **Whether a browser sends a chat request a second time by itself when it comes through Caddy.** Chrome did so against a stand-in backend that broke a connection Chrome had used before. The [record of step 13](#2026-12-01-pr-b-steps-10-to-13) has the detail.
 - **What page width the Galaxy reports.** The layout was looked at for 360, 384 and 412 pixels.
@@ -552,3 +552,22 @@ The branch `issue#123` was brought up to `main`, and PR B goes on from there.
 - **No Python changed,** so the Python checks were not run.
 - **The developer guide** has the phone layout, the home screen and the cut-off chat.
 - **Still to do:** steps 14 and 15, the PC check, and `/code-review`.
+
+### 2026-12-01 Before PR B: the review, and the PR is opened
+
+The maintainer asked for the work to be committed and pushed, and for a PR. Steps 14 and 15 and part 1 of the PC check are not done, so the PR is opened with them still to come, and it says so.
+
+- **One claim was corrected first.** The viewport comment, the developer guide and this document said that Chrome and Samsung Internet both follow `interactive-widget=resizes-content`. A lookup confirmed it for Chrome on Android from version 108, and that Safari does not follow it. For Samsung Internet nothing was found beyond its being built on Chrome's engine, so the three places now say that.
+- **Chrome sending a request again is known behaviour.** Chromium's developers say that Chrome retries a request, a POST too, on a connection it had used before that breaks before any answer. That fits what the check of step 13 saw.
+- **`npm run check` passed again** after the comment in `index.html` changed: 139 UI tests, 52 start-up tests, 3 version tests and the build.
+- **`/code-review` ran on the branch** and made nine findings. Each was checked against the code, and each can happen as described. The maintainer decides each, so none is fixed, and each is a comment on the PR with its options:
+  1. **A message that the server never got disappears after a cut-off.** The reload replaces the conversation with the server's, and the composer was emptied when the message was sent. So the text is gone, and the line says the connection was lost "while Tyler was answering". Before step 13 the message stayed on the screen with an error under it.
+  2. **A chat can run twice on the server** when the browser sends the request again by itself. The request carries nothing by which the backend could know a repeat. This was there before PR B.
+  3. **A browser without `AbortSignal.any` cannot load the provider settings.** `apiFetch` calls it whenever a caller passes a signal of its own, and the settings do. That is Safari before 17.4 and Chrome before 116. From PR A.
+  4. **The food calendar is not read again after an answer that recorded a meal.** Only the reload after a cut-off reads it again. This was there before PR B.
+  5. **A chat that signing out cancelled shows an error** when signing out then fails, and the error invites sending the message again, though the server finishes the run. From PR A.
+  6. **In the phone layout, an answer that arrives while the calendar is open stays out of sight** after "Back to chat". The chat is scrolled to its end while it is hidden, which does nothing, and not again when it shows.
+  7. **A page that becomes narrower than 700px while the calendar is open shows the calendar in the chat's place.** The choice is made once, when the page opens. The way back is the "Back to chat" button.
+  8. **The composer's placeholder still names `Ctrl + Enter` on a phone.** The phone layout hides the hint line for that reason, and the placeholder was left.
+  9. **Only the bottom of the screen is kept clear of the system's bars.** The comment in `index.html` speaks of all sides. A phone on its side gets the desktop layout under the notch. D7 leaves a phone on its side unsupported.
+- **The review also asked about the Workouts style sheet.** Step 10 changed how the Workouts cards stack below 900px. That is layout for #123, whose criteria name the Workouts screen. It is not part of the workout tooling of #126 to #129, where no agent writes code. The maintainer is told, so that the line is theirs to draw.

@@ -197,7 +197,7 @@ tyler_agent/
 - **The food calendar starts closed** on such a page, and takes the chat's place while it is open, with a **Back to chat** button. `phoneLayout.ts` holds the query that the code asks.
 - **The title bar has window buttons in the desktop app only,** where the preload bridge provides them. A page in a browser gets the title alone, and none of the bar in the phone layout.
 
-`index.html` asks a phone for two things in its viewport tag. `viewport-fit=cover` lets the page reach the screen's edges, and the navigation keeps clear of the system's bar with `env(safe-area-inset-bottom)`. `interactive-widget=resizes-content` makes the page shorter while the on-screen keyboard is up, so the chat field stays above it. Chrome and Samsung Internet follow that setting, and Safari does not.
+`index.html` asks a phone for two things in its viewport tag. `viewport-fit=cover` lets the page reach the screen's edges, and the navigation keeps clear of the system's bar with `env(safe-area-inset-bottom)`. `interactive-widget=resizes-content` makes the page shorter while the on-screen keyboard is up, so the chat field stays above it. Chrome on Android follows that setting from version 108, and Samsung Internet is built on the same engine. Safari does not follow it.
 
 **The home screen.** `frontend/public/` holds `manifest.webmanifest` and the icons, and `index.html` links them. The manifest makes Tyler a standalone, upright app with its own name. `icons/icon.svg` is the drawing. The PNG files are that drawing at the sizes a phone asks for. The full-bleed ones, for a launcher that cuts its own shape and for an iPhone, are the same drawing with square corners.
 
