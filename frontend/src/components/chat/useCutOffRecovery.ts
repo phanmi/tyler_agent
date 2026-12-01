@@ -1,0 +1,77 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+
+// - idle: nothing is owed.
+// - due: a reload is owed. It starts as soon as the page is visible, which is at once, or when
+//   the user comes back to a page that the phone had put away.
+// - loading: the reload is under way.
+// - failed: the reload did not succeed, and the screen may still differ from the server.
+export type RecoveryPhase = 'idle' | 'due' | 'loading' | 'failed'
+
+export interface CutOffRecovery {
+  phase: RecoveryPhase
+  // Call when a chat request was cut off, and when the user asks for another try.
+  recover: () => void
+}
+
+/**
+ * Brings the screen back in line with the server after a chat request was cut off.
+ *
+ * A cut-off request leaves it unknown whether the server answered the message. The server
+ * finishes a run whose request was dropped, and saves it, so the screen reads the server's state
+ * again. It does not ask the user to send the message again, which could record a meal twice.
+ *
+ * How the phase changes: `recover` makes a reload due from any phase. A due reload starts when
+ * the page is visible. It ends in idle, or in failed when `reload` rejects. A failed reload
+ * becomes due again when the page is shown again, when the browser reports the network back, or
+ * when `recover` is called. No timer starts one, so a page that nobody looks at sends nothing.
+ */
+export function useCutOffRecovery(reload: () => Promise<void>): CutOffRecovery {
+  const [phase, setPhase] = useState<RecoveryPhase>('idle')
+  // The reload of the latest render, so a new one never restarts a reload that is under way.
+  const latestReload = useRef(reload)
+  useEffect(() => {
+    latestReload.current = reload
+  }, [reload])
+
+  useEffect(() => {
+    if (phase !== 'due') return
+    const startWhenVisible = () => {
+      if (document.visibilityState === 'visible') setPhase('loading')
+    }
+    startWhenVisible()
+    document.addEventListener('visibilitychange', startWhenVisible)
+    return () => document.removeEventListener('visibilitychange', startWhenVisible)
+  }, [phase])
+
+  useEffect(() => {
+    if (phase !== 'loading') return
+    // Unmounting, or a call of `recover` while this reload runs, leaves its outcome unused.
+    let current = true
+    latestReload.current().then(
+      () => {
+        if (current) setPhase('idle')
+      },
+      () => {
+        if (current) setPhase('failed')
+      },
+    )
+    return () => {
+      current = false
+    }
+  }, [phase])
+
+  useEffect(() => {
+    if (phase !== 'failed') return
+    const makeDue = () => setPhase('due')
+    document.addEventListener('visibilitychange', makeDue)
+    window.addEventListener('online', makeDue)
+    return () => {
+      document.removeEventListener('visibilitychange', makeDue)
+      window.removeEventListener('online', makeDue)
+    }
+  }, [phase])
+
+  const recover = useCallback(() => setPhase('due'), [])
+
+  return { phase, recover }
+}

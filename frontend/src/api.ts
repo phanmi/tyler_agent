@@ -126,20 +126,40 @@ interface ChatResponse {
   reply?: string
 }
 
+// A chat request that ended without an answer because the connection failed: the network
+// dropped, or a phone put the page to sleep. It says nothing about the message itself. The
+// backend may have received it, and then it finishes the run and saves the exchange whether or
+// not anyone still waits for the answer. So the page must not take the message for unsent.
+export class ConnectionLostError extends Error {
+  constructor() {
+    super('The connection to Tyler was lost')
+    this.name = 'ConnectionLostError'
+  }
+}
+
 // Call the backend chat API.
 // Keep fetch, JSON serialization, and error handling in one place
 // so components can send and receive messages without handling HTTP details.
 // This keeps network effects separate from UI rendering.
 export async function sendMessage(message: string): Promise<Message> {
-  const res = await apiFetch(`/api/agent/chat`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ message } satisfies ChatRequest),
-  })
+  let data: ChatResponse
+  try {
+    const res = await apiFetch(`/api/agent/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message } satisfies ChatRequest),
+    })
 
-  if (!res.ok) throw await apiError(res, 'Request failed')
+    if (!res.ok) throw await apiError(res, 'Request failed')
 
-  const data = (await res.json()) as ChatResponse
+    data = (await res.json()) as ChatResponse
+  } catch (error) {
+    // fetch fails with a TypeError when the connection does, before the answer or while its
+    // body arrives. A refusal by the backend is an ApiError and a cancelled request an
+    // AbortError; both keep their own meaning.
+    if (error instanceof TypeError) throw new ConnectionLostError()
+    throw error
+  }
 
   // The backend does not return message IDs; combine a timestamp and random value
   // for the assistant message's React key until persistent IDs are available.

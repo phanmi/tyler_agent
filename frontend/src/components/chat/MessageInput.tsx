@@ -6,13 +6,16 @@ interface MessageInputProps {
   onSend: (text: string) => void
   // Disable the composer during requests to prevent duplicate submissions.
   disabled: boolean
+  // Whether the composer is closed because Tyler is working. The button then says so. It is
+  // also closed while a cut-off chat is settled, and that is not Tyler thinking.
+  thinking: boolean
 }
 
 // Keep the draft text in local component state.
 // Its lifecycle is typing, sending, and clearing,
 // independent of the conversation history owned by App.
 // The composer owns the data used only by its input.
-export default function MessageInput({ onSend, disabled }: MessageInputProps) {
+export default function MessageInput({ onSend, disabled, thinking }: MessageInputProps) {
   const [value, setValue] = useState('')
 
   // Submit nonblank text and clear the draft.
@@ -48,7 +51,7 @@ export default function MessageInput({ onSend, disabled }: MessageInputProps) {
         rows={4}
       />
       <button type="submit" disabled={disabled || !value.trim()}>
-        {disabled ? 'Thinking...' : 'Send'}
+        {thinking ? 'Thinking...' : 'Send'}
       </button>
     </form>
   )

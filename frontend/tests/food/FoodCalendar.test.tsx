@@ -267,3 +267,32 @@ it('does not let a read started before a delete finished restore the deleted rec
   expect(screen.getByText('Pear')).toBeTruthy()
   expect(screen.queryByText('Apple')).toBeNull()
 })
+
+it('reads the shown day again when its owner says the records may have changed', async () => {
+  const { rerender } = render(<FoodCalendar reloads={0} />)
+  await settle(reads[0], [food(1, 'Oats')])
+
+  rerender(<FoodCalendar reloads={1} />)
+
+  expect(reads).toHaveLength(2)
+  expect(reads[1].date).toBe(A)
+  // The records from before are not passed off as the day's while the new read runs.
+  expect(screen.getByText('Loading...')).toBeTruthy()
+  expect(screen.queryByText('Oats')).toBeNull()
+
+  await settle(reads[1], [food(1, 'Oats'), food(2, 'Eggs')])
+  expect(screen.getByText('Oats')).toBeTruthy()
+  expect(screen.getByText('Eggs')).toBeTruthy()
+})
+
+it('ignores a read that was started before the owner asked for the day again', async () => {
+  const { rerender } = render(<FoodCalendar reloads={0} />)
+  rerender(<FoodCalendar reloads={1} />)
+  const [before, after] = reads
+
+  await settle(after, [food(2, 'Eggs')])
+  await settle(before, [food(1, 'Stale oats')])
+
+  expect(screen.getByText('Eggs')).toBeTruthy()
+  expect(screen.queryByText('Stale oats')).toBeNull()
+})

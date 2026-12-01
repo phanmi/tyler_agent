@@ -121,6 +121,29 @@
   padding: var(--space-1);
 }
 
+/* The conversation could not be loaded again after a cut-off chat. The text uses --text with a
+   --danger bar beside it, as on the token screen: --danger is below 4.5:1 as small text on white. */
+.chat-recovery {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding-left: var(--space-3);
+  border-left: 3px solid var(--danger);
+  font-size: var(--font-md);
+  line-height: 1.5;
+}
+
+.chat-recovery p {
+  margin: 0;
+}
+
+.chat-recovery button {
+  align-self: auto;
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--font-md);
+}
+
 /* ===== Composer ===== */
 .input-form {
   display: flex;

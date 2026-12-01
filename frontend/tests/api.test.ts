@@ -153,6 +153,42 @@ describe('signing out', () => {
   })
 })
 
+describe('a chat whose connection fails', () => {
+  // The page then reads the server's state again and does not take the message for unsent
+  // (tests/app/ChatCutOff.test.tsx).
+  it('is reported as a lost connection, when no answer comes and when the answer breaks off', async () => {
+    const api = await freshApi()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('Failed to fetch')
+      }),
+    )
+    await expect(api.sendMessage('hello')).rejects.toBeInstanceOf(api.ConnectionLostError)
+
+    // The answer's status and headers arrived, and its body did not.
+    const brokenBody = new ReadableStream({
+      start: (controller) => controller.error(new TypeError('network error')),
+    })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(brokenBody, { status: 200 })),
+    )
+    await expect(api.sendMessage('hello')).rejects.toBeInstanceOf(api.ConnectionLostError)
+  })
+
+  it('is kept apart from a refusal by the backend, which keeps its status and message', async () => {
+    const api = await freshApi()
+    stubFetch({ error: 'OpenAI API key is empty; chat is unavailable' }, 400)
+
+    await expect(api.sendMessage('hello')).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 400,
+      message: 'OpenAI API key is empty; chat is unavailable',
+    })
+  })
+})
+
 describe('provider settings calls', () => {
   it('loads and validates settings', async () => {
     const api = await freshApi()

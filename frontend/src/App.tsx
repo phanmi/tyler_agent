@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { clearChatHistory, loadChatHistory, sendMessage } from './api'
+import { clearChatHistory, ConnectionLostError, loadChatHistory, sendMessage } from './api'
 import type { Message } from './types'
 import FoodCalendar from './components/food/FoodCalendar'
 import MessageBubble from './components/chat/MessageBubble'
 import MessageInput from './components/chat/MessageInput'
+import { useCutOffRecovery } from './components/chat/useCutOffRecovery'
 import SettingsPage from './components/settings/SettingsPage'
 import { findProvider, useLlmSettings } from './components/settings/useLlmSettings'
 import { isPhoneLayout } from './components/layout/phoneLayout'
@@ -11,6 +12,11 @@ import Sidebar from './components/layout/Sidebar'
 import type { View } from './components/layout/Sidebar'
 import TitleBar from './components/layout/TitleBar'
 import WorkoutPage from './components/workout/WorkoutPage'
+
+// Added below the conversation once it was loaded again after a cut-off chat. It does not ask
+// for the message to be sent again: whether Tyler answered it is what the conversation shows.
+const CUT_OFF_NOTICE =
+  'The connection was lost while Tyler was answering. The conversation above is what the server has saved.'
 
 interface AppProps {
   // Given only on a page that signed in with the access token; Settings then offers signing out.
@@ -44,14 +50,27 @@ export default function App({ onSignOut }: AppProps) {
   // layout it takes the chat's place while it is open (layout.css), so there it starts closed.
   const [calendarOpen, setCalendarOpen] = useState(() => !isPhoneLayout())
 
+  // recordsReloads: counts the times the day's food records may have changed behind the page's
+  // back. The food calendar reads the day again when it goes up.
+  const [recordsReloads, setRecordsReloads] = useState(0)
+
+  // After a cut-off chat the server's run may have finished and saved its records, so the
+  // screen takes the conversation and the day's records from the server again.
+  const reloadAfterCutOff = useCallback(async () => {
+    const history = await loadChatHistory()
+    setMessages([...history, { id: `cut-off-${Date.now()}`, role: 'assistant', content: CUT_OFF_NOTICE }])
+    setRecordsReloads((count) => count + 1)
+  }, [])
+  const { phase: recoveryPhase, recover: recoverFromCutOff } = useCutOffRecovery(reloadAfterCutOff)
+
   // Anchor at the end of the message list for automatic scrolling.
   const bottomRef = useRef<HTMLDivElement>(null)
 
-  // Scroll to the bottom when messages or loading state change.
+  // Scroll to the bottom when messages, loading state or the state of a recovery change.
   // Keep this DOM effect in App so each update scrolls the correct container once.
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages, isLoading])
+  }, [messages, isLoading, recoveryPhase])
 
   // Restore saved history on mount; a failed restore leaves an empty conversation.
   useEffect(() => {
@@ -101,6 +120,12 @@ export default function App({ onSignOut }: AppProps) {
         const reply = await sendMessage(text)
         setMessages((prev) => [...prev, reply])
       } catch (err) {
+        // Whether the server got the message is unknown, so no error is shown that would invite
+        // the user to send it again. The screen is brought back in line with the server instead.
+        if (err instanceof ConnectionLostError) {
+          recoverFromCutOff()
+          return
+        }
         setMessages((prev) => [
           ...prev,
           {
@@ -113,7 +138,7 @@ export default function App({ onSignOut }: AppProps) {
         setIsLoading(false)
       }
     },
-    [missingKeyProvider],
+    [missingKeyProvider, recoverFromCutOff],
   )
 
   // Clear saved and displayed history; show an assistant error message on failure.
@@ -179,11 +204,30 @@ export default function App({ onSignOut }: AppProps) {
                     <MessageBubble key={msg.id} message={msg} />
                   ))}
                   {isLoading && <div className="loading-bubble">Thinking...</div>}
+                  {(recoveryPhase === 'due' || recoveryPhase === 'loading') && (
+                    <div className="loading-bubble" role="status">
+                      The connection was lost. Loading the conversation again...
+                    </div>
+                  )}
+                  {recoveryPhase === 'failed' && (
+                    <div className="chat-recovery" role="alert">
+                      <p>The connection was lost, and the conversation could not be loaded again.</p>
+                      <button type="button" onClick={recoverFromCutOff}>
+                        Try again
+                      </button>
+                    </div>
+                  )}
                   {/* The anchor stays at the end of the list for the scrolling effect. */}
                   <div ref={bottomRef} />
                 </div>
 
-                <MessageInput onSend={(text) => void handleSend(text)} disabled={isLoading || isHistoryLoading} />
+                {/* The composer stays closed until a cut-off chat is settled: sending the message
+                    again before the server's state is known could record a meal twice. */}
+                <MessageInput
+                  onSend={(text) => void handleSend(text)}
+                  disabled={isLoading || isHistoryLoading || recoveryPhase !== 'idle'}
+                  thinking={isLoading || isHistoryLoading}
+                />
                 <p className="hint">Shift + Enter for a new line. Ctrl + Enter to send.</p>
               </section>
 
@@ -194,7 +238,7 @@ export default function App({ onSignOut }: AppProps) {
                   <button type="button" className="calendar-panel__back" onClick={() => setCalendarOpen(false)}>
                     ← Back to chat
                   </button>
-                  <FoodCalendar />
+                  <FoodCalendar reloads={recordsReloads} />
                 </aside>
               )}
             </div>

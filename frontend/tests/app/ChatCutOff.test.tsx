@@ -1,0 +1,143 @@
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import * as api from '../../src/api'
+import App from '../../src/App'
+import type { Message } from '../../src/types'
+
+// A chat request that ends without an answer, as when a phone puts the page to sleep. The
+// server may still have answered the message, so the page reads the server's state again.
+vi.mock('../../src/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/api')>()
+  return {
+    ...actual,
+    loadLlmSettings: vi.fn(),
+    loadChatHistory: vi.fn(),
+    sendMessage: vi.fn(),
+    loadFoodByDate: vi.fn(),
+  }
+})
+vi.mock('react-calendar', () => ({ default: () => null }))
+
+// What the server has once it finished the run whose request was cut off.
+const SAVED: Message[] = [
+  { id: 'saved-1', role: 'user', content: 'two eggs' },
+  { id: 'saved-2', role: 'assistant', content: 'Recorded two eggs.' },
+]
+const NOTICE = /The connection was lost while Tyler was answering/
+const LOADING_AGAIN = /Loading the conversation again/
+
+const composer = () => screen.getByPlaceholderText<HTMLTextAreaElement>(/Write a message/)
+
+async function openAppAndSend(text: string) {
+  await act(async () => {
+    render(<App />)
+  })
+  fireEvent.change(composer(), { target: { value: text } })
+  await act(async () => {
+    fireEvent.submit(composer().closest('form')!)
+  })
+}
+
+// jsdom's page is always visible, so a test says when the phone puts the page away.
+async function pageBecomes(state: DocumentVisibilityState) {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+  await act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+}
+
+beforeEach(() => {
+  // jsdom has no layout, so it does not implement scrolling.
+  Element.prototype.scrollIntoView = vi.fn()
+  vi.mocked(api.loadLlmSettings).mockRejectedValue(new Error('not needed here'))
+  vi.mocked(api.loadFoodByDate).mockResolvedValue([])
+  vi.mocked(api.sendMessage).mockRejectedValue(new api.ConnectionLostError())
+  // The first read is the one at start-up, before anything was sent.
+  vi.mocked(api.loadChatHistory).mockResolvedValueOnce([])
+})
+afterEach(() => {
+  cleanup()
+  vi.mocked(api.loadChatHistory).mockReset()
+  // Back to jsdom's own, visible page.
+  Reflect.deleteProperty(document, 'visibilityState')
+})
+
+it('loads the conversation and the day’s records again, and shows no error to send again', async () => {
+  vi.mocked(api.loadChatHistory).mockResolvedValueOnce(SAVED)
+
+  await openAppAndSend('two eggs')
+
+  expect(screen.getByText('Recorded two eggs.')).toBeTruthy()
+  expect(screen.getByText(NOTICE)).toBeTruthy()
+  expect(screen.queryByText(/^Error:/)).toBeNull()
+  // The message is shown once, from the server's conversation, not also as it was typed.
+  expect(screen.getAllByText('two eggs')).toHaveLength(1)
+  // Once at start-up and once more for the records that the finished run may have saved.
+  expect(api.loadFoodByDate).toHaveBeenCalledTimes(2)
+  expect(composer().disabled).toBe(false)
+})
+
+it('waits until the user is back on the page, and keeps the composer closed meanwhile', async () => {
+  vi.mocked(api.loadChatHistory).mockResolvedValueOnce(SAVED)
+  await pageBecomes('hidden')
+
+  await openAppAndSend('two eggs')
+
+  expect(api.loadChatHistory).toHaveBeenCalledTimes(1)
+  expect(screen.getByText(LOADING_AGAIN)).toBeTruthy()
+  expect(composer().disabled).toBe(true)
+
+  await pageBecomes('visible')
+
+  expect(api.loadChatHistory).toHaveBeenCalledTimes(2)
+  expect(screen.getByText('Recorded two eggs.')).toBeTruthy()
+  expect(composer().disabled).toBe(false)
+})
+
+it('keeps the composer closed when the reload fails, and loads again when asked', async () => {
+  vi.mocked(api.loadChatHistory).mockRejectedValueOnce(new Error('still no network')).mockResolvedValueOnce(SAVED)
+
+  await openAppAndSend('two eggs')
+
+  expect(screen.getByRole('alert').textContent).toContain('could not be loaded again')
+  // The closed composer does not claim that Tyler is still working on an answer.
+  expect(screen.getByRole('button', { name: 'Send' })).toBeTruthy()
+  expect(composer().disabled).toBe(true)
+  expect(screen.queryByText(NOTICE)).toBeNull()
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  })
+
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByText('Recorded two eggs.')).toBeTruthy()
+  expect(composer().disabled).toBe(false)
+})
+
+it('loads again by itself when the browser reports the network back', async () => {
+  vi.mocked(api.loadChatHistory).mockRejectedValueOnce(new Error('still no network')).mockResolvedValueOnce(SAVED)
+  await openAppAndSend('two eggs')
+  expect(screen.getByRole('alert')).toBeTruthy()
+
+  await act(async () => {
+    window.dispatchEvent(new Event('online'))
+  })
+
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByText('Recorded two eggs.')).toBeTruthy()
+})
+
+it('loads again when the user comes back to the page after a failed reload', async () => {
+  vi.mocked(api.loadChatHistory).mockRejectedValueOnce(new Error('still no network')).mockResolvedValueOnce(SAVED)
+  await openAppAndSend('two eggs')
+  expect(screen.getByRole('alert')).toBeTruthy()
+
+  await pageBecomes('hidden')
+  // Start-up and the failed reload. A page that nobody looks at sends nothing.
+  expect(api.loadChatHistory).toHaveBeenCalledTimes(2)
+
+  await pageBecomes('visible')
+
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByText('Recorded two eggs.')).toBeTruthy()
+})
