@@ -172,12 +172,13 @@ tyler_agent/
 │  ├─ electron/                   # Main process and preload bridge
 │  ├─ tests/                      # UI, Electron, and script tests
 │  ├─ scripts/                    # Development launcher and version synchronization
+│  ├─ public/                     # Home-screen manifest and icons, copied into the build as they are
 │  ├─ src/components/
-│  │  ├─ chat/                   # MessageBubble and MessageInput
+│  │  ├─ chat/                   # MessageBubble, MessageInput, and the reload after a cut-off chat
 │  │  ├─ food/                   # FoodCalendar
 │  │  ├─ workout/                # WorkoutPage
 │  │  ├─ settings/               # SettingsPage, UserInfoForm, provider/key/model forms, their hooks
-│  │  ├─ layout/                 # Sidebar and TitleBar
+│  │  ├─ layout/                 # Sidebar, TitleBar, and the phone layout's width
 │  │  ├─ session/                # SessionGate, TokenScreen and SignOutCard for a served page
 │  │  └─ common/                 # Shared ConfirmDialog
 │  ├─ src/styles/                 # Shared theme and page styles
@@ -190,6 +191,17 @@ tyler_agent/
 ```
 
 `App` owns navigation between Chat, Workouts, and Settings. Chat includes the collapsible food calendar. `WorkoutPage` owns date selection, plan previews, and the saved-exercise editor. `api.ts` handles HTTP requests. `startup.ts` names the three ways the page is started, as the desktop app, in browser development, or served by a web server, and gives only the desktop app a backend address and a token. `SessionGate` decides what the page shows: a served page that is not signed in gets the token screen in place of `App`, and the other two ways of starting always get `App`. Electron uses a preload bridge for the backend address and custom window controls, with context isolation enabled and renderer Node integration disabled.
+
+**The phone layout.** A page 700px wide or narrower takes one column, with the navigation below the screen. It is the same components and the same document: the style sheets rearrange them in a `@media (max-width: 700px)` block each, and `tokens.css` says why each writes the width itself. Two things are not left to CSS:
+
+- **The food calendar starts closed** on such a page, and takes the chat's place while it is open, with a **Back to chat** button. `phoneLayout.ts` holds the query that the code asks.
+- **The title bar has window buttons in the desktop app only,** where the preload bridge provides them. A page in a browser gets the title alone, and none of the bar in the phone layout.
+
+`index.html` asks a phone for two things in its viewport tag. `viewport-fit=cover` lets the page reach the screen's edges, and the navigation keeps clear of the system's bar with `env(safe-area-inset-bottom)`. `interactive-widget=resizes-content` makes the page shorter while the on-screen keyboard is up, so the chat field stays above it. Chrome and Samsung Internet follow that setting, and Safari does not.
+
+**The home screen.** `frontend/public/` holds `manifest.webmanifest` and the icons, and `index.html` links them. The manifest makes Tyler a standalone, upright app with its own name. `icons/icon.svg` is the drawing. The PNG files are that drawing at the sizes a phone asks for. The full-bleed ones, for a launcher that cuts its own shape and for an iPhone, are the same drawing with square corners.
+
+**A chat that is cut off.** When the connection of a chat request fails, `sendMessage` throws `ConnectionLostError`. That says nothing about the message: the backend finishes a run whose request was dropped, and saves it. So `App` shows no error that would invite sending the message again. `useCutOffRecovery` reads the conversation and the day's food records from the server again, as soon as the page is visible. The read waits on the server until the run has ended, because chat and history share one queue there. It waits for 30 seconds at most, and a run that takes longer makes the read fail. The composer stays closed until the read has succeeded. A failed read is tried again when the user comes back to the page, when the browser reports the network back, or on **Try again**.
 
 CSS lives in `frontend/src/styles/`: `tokens.css` defines shared design values; `theme.css` supplies base and component styles; `layout.css` arranges the application shell; `chat.css` and `workout.css` style their respective pages, `settings.css` the provider settings card, and `session.css` the token screen and the sign-out card.
 
@@ -336,7 +348,7 @@ A reverse proxy in front of the backend has to do two things for a served page:
 
 The files in [caddy/](../../caddy) are that proxy, for Caddy:
 
-- **`site.caddy`** serves the built frontend and passes `/api/*` to the backend. Caddy sets the forwarded scheme and host itself. It does not set the port, and would pass on one that a client sends, so this file sets it. Every answer gets a `Content-Security-Policy` that allows only what the page's own origin serves, `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`. The page itself is sent with `Cache-Control: no-cache`, so a browser uses a new build on its next open.
+- **`site.caddy`** serves the built frontend and passes `/api/*` to the backend. Caddy sets the forwarded scheme and host itself. It does not set the port, and would pass on one that a client sends, so this file sets it. Every answer gets a `Content-Security-Policy` that allows only what the page's own origin serves, `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`. The page, the manifest and the icons keep their names from build to build, so they are sent with `Cache-Control: no-cache` and a browser uses a new build on its next open. The manifest gets its `Content-Type` here, because Caddy does not know it from the file's name.
 - **`logging.caddy`** removes `X-Tyler-Token` from Caddy's log. Caddy logs a request's headers with every error it reports, for example when the backend is down. It hides the cookie headers itself, and not this one.
 - **`Caddyfile.development`** imports both for `npm run phone`. That command is a third mode of the development launcher: it gives the backend the developer's own token and not a new one, because a phone stays signed in from one start to the next, and it starts Caddy where the other modes start Vite. Caddy is not given the token.
 
@@ -379,7 +391,7 @@ Backend tests cover controllers, services, tools, file access, and database oper
 
 **Lockfile.** CI installs with npm 10, which ships with Node 22. npm 11 (Node 24) writes a `package-lock.json` without some optional peer entries, and npm 10's `npm ci` then rejects it as out of sync. On Node 24, change dependencies with `npx npm@10 install ...`.
 
-**What the gates do not cover.** No gate runs Caddy. After changing a file in `caddy/`, set the three variables that `Caddyfile.development` names and run `caddy validate --config caddy/Caddyfile.development --adapter caddyfile`, and run `caddy fmt --diff` on the changed file. UI tests render in jsdom, not in Chromium or Electron, and no browser end-to-end runner is configured. Layout, real focus movement, navigation, and the preload/IPC bridge are therefore unverified by these commands. Desktop startup and packaging are checked only by the separate **Windows packaged smoke** CI job and the manual installer checks in the [packaging guide](../deployment/DESKTOP_PACKAGING.md).
+**What the gates do not cover.** No gate runs Caddy. After changing a file in `caddy/`, set the three variables that `Caddyfile.development` names and run `caddy validate --config caddy/Caddyfile.development --adapter caddyfile`, and run `caddy fmt --diff` on the changed file. UI tests render in jsdom, not in Chromium or Electron, and no browser end-to-end runner is configured. jsdom has no `matchMedia`, so `tests/helpers/setup.ts` gives every test a page as wide as a desktop window, and a test of the phone layout calls `givePage('phone')`. Layout, real focus movement, navigation, and the preload/IPC bridge are therefore unverified by these commands. Desktop startup and packaging are checked only by the separate **Windows packaged smoke** CI job and the manual installer checks in the [packaging guide](../deployment/DESKTOP_PACKAGING.md).
 
 ### Agent migration behavior baseline
 

@@ -232,7 +232,10 @@ The PR's Verification section records the three results, and names the Windows v
 ## Not known yet
 
 - **Whether adding Tyler to the home screen from the development machine behaves as it will from the server.** The development machine has a private certificate, and Android may treat such a site differently when it is added to the home screen. Only the phones can show it, once step 12 has added the manifest. The answer decides whether step 15 can be done in full before the server is switched on.
-- **What the server does with a run when the phone drops the chat request.** Step 13 finds out.
+- **How Safari on an iPhone treats the on-screen keyboard.** Chrome and Samsung Internet make the page shorter, as the viewport tag asks. Safari does not follow that tag. It moves the page so that the field in use shows, and whether that leaves the chat usable is for the first check on an iPhone. No code was written for Safari without a phone to try it on.
+- **Whether a phone leaves a chat request waiting for ever when it puts the page to sleep.** Step 13 acts when the request fails. A request that never ends would leave the screen at "Thinking...". Step 15 finds out, by locking the phone while Tyler answers.
+- **Whether a browser sends a chat request a second time by itself when it comes through Caddy.** Chrome did so against a stand-in backend that broke a connection Chrome had used before. The [record of step 13](#2026-12-01-pr-b-steps-10-to-13) has the detail.
+- **What page width the Galaxy reports.** The layout was looked at for 360, 384 and 412 pixels.
 - **When an iPhone is checked, and which one.** D14 leaves the iPhone out of step 9 for now. Step 15 asks for an iPhone again.
 - **Whether signing in works in Safari on an iPhone.** The sign-in of PR A was run in Chromium on the development machine and in the Galaxy's two browsers, which are built on the same engine. It was run in no Safari.
 - **Whether Safari drops the cookie of a request that the page cancelled.** Signing out relies on it. It was tried in Chrome on the development machine only.
@@ -480,3 +483,72 @@ What was done for each finding:
   - The candidate and the issue's acceptance criteria are the agent's drafts. The maintainer has not confirmed them.
 - **On the PR,** the decision is a reply in the review's thread on `api.ts`. The description links #130 under the sign-out criterion. The criterion stays ticked, as the maintainer asked before #130 was opened. Nothing was said about the tick after that, so keeping it is the agent's reading.
 - **The PC check.** This entry's commit changes this document and nothing else, so the maintainer was not asked to make part 1 again. That part 1 stands as it was made after the fixes is the agent's reading. Part 2 runs again on the commit.
+
+### 2026-12-01 PR B: steps 10 to 13
+
+PR A was merged on 2026-11-30, and the maintainer asked for the coding of PR B to start. That is read as steps 10 to 13, the steps that are code. Step 14, the user docs, and step 15, the check on the phones, are still to do. The reading is the agent's.
+
+The branch `issue#123` was brought up to `main`, and PR B goes on from there.
+
+**Step 10: the phone layout**
+
+- **A page 700px wide or narrower takes one column,** with the navigation below the screen. The components and the document are the same as on a desktop window. Each style sheet rearranges its own part in a media rule.
+- **The chat screen** has the field and Send in one row, with the field two lines high. The hint about the keyboard's keys is hidden. The food calendar starts closed and takes the chat's place while it is open, with a **Back to chat** button. A message being typed is still there on the way back.
+- **Workouts and Settings** stack their cards. Fields have 16px text, because iOS Safari zooms the page for a smaller one. The small Delete buttons are larger.
+- **A fault of the stacked Workouts screen is fixed.** Below 900px the two cards shared the page's height, half each. The lower half of the calendar was out of sight, and the exercises ran out of their card. This was there before PR B, for a narrow desktop window too. Each card is now as tall as its content, and the page scrolls.
+- **Choices that the maintainer has not confirmed:**
+  - the width of 700px;
+  - the navigation as a bar at the bottom;
+  - the calendar in the chat's place, and not as a fourth entry in the navigation;
+  - pulling a list down no longer reloads the page (`overscroll-behavior`).
+- **Looked at in Chrome 158** on the development machine, headless, with the built page and a stand-in backend:
+  - at 375 by 667 for the smallest iPhone, at 360 by 780, 384 by 824 and 412 by 891 for the Galaxy, and at 375 by 330 for a page with the keyboard up;
+  - on eight views at each size: the chat, the calendar at its top and bottom, a confirmation, Workouts at top and bottom, Settings at top and bottom;
+  - a script measured each view: the page does not scroll sideways, nothing sticks out of the screen, every control is on the screen or can be scrolled to, and no field has text under 16px. All 40 passed, and the pictures were looked at;
+  - at 820 and 1200 wide the same script found the desktop layout as it was.
+- **Not done:** nothing was looked at on a phone. The page width that the Galaxy reports is not known, so three were tried.
+
+**Step 11: the keyboard and the window buttons**
+
+- **The viewport tag asks for a shorter page while the keyboard is up** (`interactive-widget=resizes-content`), so the chat field stays above it. The shell's height is the page's, where it was `100vh`: on a phone `100vh` is the page with the browser's bars hidden.
+- **The same tag has `viewport-fit=cover`,** and the navigation keeps clear of the system's bar with `env(safe-area-inset-bottom)`.
+- **The title bar shows its three window buttons in the desktop app only.** A page in a browser has the title alone, and the phone layout hides the bar.
+- **Not tried:** a desktop Chrome has no on-screen keyboard, so a shorter page stood in for it. Safari does not follow the tag, and [Not known yet](#not-known-yet) says what that leaves open.
+
+**Step 12: the home screen**
+
+- **`frontend/public/` has the manifest and the icons,** and `index.html` links them. The manifest makes Tyler a standalone, upright app, named "Tyler Agent" and "Tyler" for short.
+- **`caddy/site.caddy` changed in two ways.** Caddy sent the manifest with no `Content-Type`, so the file now names it. The manifest and the icons keep their names from build to build, so they are sent with `Cache-Control: no-cache`, like the page.
+- **The desktop package leaves `frontend/public/` out,** because the build has copied its files into `dist/` already.
+- **Choices that the maintainer has not confirmed:** the two names, the icon (a white T on the app's pink), and the app's background colour for the manifest's two colours.
+- **How the icons were made:** `icons/icon.svg` is the drawing. Chrome rendered it to the PNG files, and rendered the same drawing with square corners for the full-bleed ones.
+- **Checked** through this repository's `Caddyfile.development`, with Caddy 2.11.9 over HTTPS and a real Chrome: the manifest was read with no error, Chrome reported no reason against installing, and the security policy blocked nothing. Caddy's root certificate was installed nowhere, and the browser was told to accept the certificate.
+- **Not done:** Tyler was added to no phone's home screen. The orientation in the manifest is for Android, and the agent's understanding is that an iPhone ignores it.
+
+**Step 13: a chat that is cut off**
+
+- **What the server does with a run when the phone drops the request:** it finishes the run and saves it. The run does not belong to the request's thread, and nothing tells that thread that the client has gone. A read of the history that arrives meanwhile waits for the run, because chat and history share one queue. It waits for 30 seconds at most.
+- **How that was checked:** a new test, `runWhoseClientDroppedTheRequestFinishesAndAWaitingHistoryReadReturnsIt` in `AgentPersistenceIntegrationTest`. It runs the real application over HTTP with the real Python worker. The chat request goes out on a bare socket, the socket is closed while the run is held, and the history read is shown to wait and then to return the saved exchange. The food record is saved once.
+- **What the page does:**
+  - `sendMessage` reports a failed connection as `ConnectionLostError`, apart from a refusal by the backend and from a request that signing out cancelled.
+  - The chat shows no error. It reads the conversation and the day's food records from the server again as soon as the page is visible, and adds a line that the connection was lost.
+  - The composer stays closed until that read has succeeded. A failed read is tried again when the user comes back to the page, when the browser reports the network back, or on **Try again**. No timer tries it.
+- **Choices that the maintainer has not confirmed:**
+  - the desktop app does the same when its backend cannot be reached, where it showed `Error: Failed to fetch` before;
+  - the wording of the line and of the failed state;
+  - the Send button reads "Send" and not "Thinking..." while the composer is closed for this.
+- **Checked in Chrome 158** with a stand-in backend that saves the exchange and then breaks the connection, once before any answer and once in the middle of the answer's body. Both times the page showed the saved conversation and the line, with no error and the composer open again.
+- **Found on the way, and not part of this step:** when the stand-in broke a connection that Chrome had used before, Chrome sent the chat request again by itself, and the stand-in got the message three times. The page cannot see this. Against the real backend it would run the message more than once, and a meal could be recorded twice. It was seen over plain HTTP on `localhost` only. Whether it happens through Caddy is under [Not known yet](#not-known-yet). No issue is opened for it.
+- **Not covered:** a request that never ends is not noticed. Nothing was tried on a phone.
+
+**Tests and checks**
+
+- **The UI tests went from 121 to 139.** The new ones are in `tests/layout/TitleBar.test.tsx`, `tests/app/ChatCalendar.test.tsx`, `tests/app/ChatCutOff.test.tsx` and `tests/homeScreen.test.ts`, with more in `tests/api.test.ts` and `tests/food/FoodCalendar.test.tsx`.
+- **Each was shown to catch its bug.** 23 parts of the code and of the manifest were broken in turn, and a test failed each time. The first run found one break that no test caught: a failed reload that is not tried again when the user comes back. A test was added for it.
+- **The Java test** pins what the backend does already. No fix came with it, so there was nothing to take out.
+- **`npm run check` passed:** format, lint, types, 139 UI tests, 52 start-up tests, 3 version tests and the build.
+- **`mvn test` ended with `BUILD SUCCESS`:** 959 tests, no failure, no error, 5 skipped.
+- **Caddy 2.11.9** found the three files in `caddy/` valid and formatted.
+- **No Python changed,** so the Python checks were not run.
+- **The developer guide** has the phone layout, the home screen and the cut-off chat.
+- **Still to do:** steps 14 and 15, the PC check, and `/code-review`.
