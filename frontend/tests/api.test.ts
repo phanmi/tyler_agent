@@ -120,7 +120,8 @@ describe('signing out', () => {
 
     expect(backend.cancelled('POST /api/agent/chat')).toBe(true)
     expect(backend.cancelled('DELETE /api/session')).toBe(false)
-    await expect(chat).rejects.toMatchObject({ name: 'AbortError', message: CANCELLED })
+    // The backend still finishes the run, so the chat is reported as cut off, not as an error.
+    await expect(chat).rejects.toBeInstanceOf(api.ChatCutOffError)
 
     const profile = api.loadUserInfo()
     expect(backend.cancelled('GET /api/userinfo')).toBe(false)
@@ -172,7 +173,7 @@ function withoutAny(real: typeof AbortSignal): typeof AbortSignal {
 describe('a chat whose connection fails', () => {
   // The page then reads the server's state again and does not take the message for unsent
   // (tests/app/ChatCutOff.test.tsx).
-  it('is reported as a lost connection, when no answer comes and when the answer breaks off', async () => {
+  it('is reported as cut off, when no answer comes and when the answer breaks off', async () => {
     const api = await freshApi()
     vi.stubGlobal(
       'fetch',
@@ -180,7 +181,7 @@ describe('a chat whose connection fails', () => {
         throw new TypeError('Failed to fetch')
       }),
     )
-    await expect(api.sendMessage('hello')).rejects.toBeInstanceOf(api.ConnectionLostError)
+    await expect(api.sendMessage('hello')).rejects.toBeInstanceOf(api.ChatCutOffError)
 
     // The answer's status and headers arrived, and its body did not.
     const brokenBody = new ReadableStream({
@@ -190,7 +191,7 @@ describe('a chat whose connection fails', () => {
       'fetch',
       vi.fn(async () => new Response(brokenBody, { status: 200 })),
     )
-    await expect(api.sendMessage('hello')).rejects.toBeInstanceOf(api.ConnectionLostError)
+    await expect(api.sendMessage('hello')).rejects.toBeInstanceOf(api.ChatCutOffError)
   })
 
   it('is kept apart from a refusal by the backend, which keeps its status and message', async () => {

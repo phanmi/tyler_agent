@@ -140,15 +140,20 @@ interface ChatResponse {
   reply?: string
 }
 
-// A chat request that ended without an answer because the connection failed: the network
-// dropped, or a phone put the page to sleep. It says nothing about the message itself. The
-// backend may have received it, and then it finishes the run and saves the exchange whether or
-// not anyone still waits for the answer. So the page must not take the message for unsent.
-export class ConnectionLostError extends Error {
+// A chat request that ended without an answer. The connection failed, because the network
+// dropped or a phone put the page to sleep, or signing out cancelled the request. It says
+// nothing about the message itself. The backend may have received it, and then it finishes the
+// run and saves the exchange whether or not anyone still waits for the answer. So the page must
+// not take the message for unsent.
+export class ChatCutOffError extends Error {
   constructor() {
-    super('The connection to Tyler was lost')
-    this.name = 'ConnectionLostError'
+    super('The chat request was cut off before its answer arrived')
+    this.name = 'ChatCutOffError'
   }
+}
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === 'AbortError'
 }
 
 // Call the backend chat API.
@@ -169,9 +174,10 @@ export async function sendMessage(message: string): Promise<Message> {
     data = (await res.json()) as ChatResponse
   } catch (error) {
     // fetch fails with a TypeError when the connection does, before the answer or while its
-    // body arrives. A refusal by the backend is an ApiError and a cancelled request an
-    // AbortError; both keep their own meaning.
-    if (error instanceof TypeError) throw new ConnectionLostError()
+    // body arrives. It fails with an AbortError when the request is cancelled, and a chat
+    // request passes no signal of its own, so only signing out cancels it (requestsUnderWay).
+    // A refusal by the backend is an ApiError and keeps its own meaning.
+    if (error instanceof TypeError || isAbortError(error)) throw new ChatCutOffError()
     throw error
   }
 

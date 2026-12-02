@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { clearChatHistory, ConnectionLostError, loadChatHistory, sendMessage } from './api'
+import { ChatCutOffError, clearChatHistory, loadChatHistory, sendMessage } from './api'
 import type { Message } from './types'
 import FoodCalendar from './components/food/FoodCalendar'
 import MessageBubble from './components/chat/MessageBubble'
@@ -122,7 +122,7 @@ export default function App({ onSignOut }: AppProps) {
       } catch (err) {
         // Whether the server got the message is unknown, so no error is shown that would invite
         // the user to send it again. The screen is brought back in line with the server instead.
-        if (err instanceof ConnectionLostError) {
+        if (err instanceof ChatCutOffError) {
           recoverFromCutOff()
           return
         }

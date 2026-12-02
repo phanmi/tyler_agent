@@ -51,7 +51,7 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn()
   vi.mocked(api.loadLlmSettings).mockRejectedValue(new Error('not needed here'))
   vi.mocked(api.loadFoodByDate).mockResolvedValue([])
-  vi.mocked(api.sendMessage).mockRejectedValue(new api.ConnectionLostError())
+  vi.mocked(api.sendMessage).mockRejectedValue(new api.ChatCutOffError())
   // The first read is the one at start-up, before anything was sent.
   vi.mocked(api.loadChatHistory).mockResolvedValueOnce([])
 })
