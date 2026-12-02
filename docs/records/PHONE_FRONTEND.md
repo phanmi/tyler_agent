@@ -28,6 +28,7 @@ This tracker covers issue #123: running the frontend on iPhone and Android as a 
 | D14 | 2026-11-29 | The check of step 9 is made on the Galaxy alone. No iPhone is at hand, and the Galaxy is enough for now. The [execution record](#2026-11-29-step-9-the-check-on-the-galaxy) says what that leaves unchecked. |
 | D15 | 2026-11-29 | Signing out while another tab has a request under way is fixed on the server, in [#130](https://github.com/phanmi/tyler_agent/issues/130), and not in PR A. #130 is done before the server is switched on. The [execution record](#2026-11-29-pr-a-the-other-tab-goes-to-130) says how this was decided. |
 | D16 | 2026-12-02 | Two cases of a chat go to [#132](https://github.com/phanmi/tyler_agent/issues/132), with a design first, and not into PR B: a chat request that the browser sends a second time by itself, and a chat request that never ends. The [execution record](#2026-12-02-pr-b-the-nine-findings-are-decided) says how this was decided. |
+| D17 | 2026-12-02 | [#132](https://github.com/phanmi/tyler_agent/issues/132), [#133](https://github.com/phanmi/tyler_agent/issues/133) and [#134](https://github.com/phanmi/tyler_agent/issues/134) are addressed in a fourth PR of this work, PR D. PR B stays as it is. The [execution record](#2026-12-02-pr-b-the-second-review-and-pr-d) says how this was decided, and what in it is the agent's reading. |
 
 ### Points in #123 the maintainer has not confirmed
 
@@ -72,17 +73,18 @@ Nothing else in `frontend/src` depends on Electron.
 
 ## The split
 
-The work is three PRs, in this order.
+The work is four PRs. A, B and C come in this order. D was added on 2026-12-02 (D17), and its place in the order is not set.
 
 - **A. Start in a browser and sign in.** It has the backend and frontend changes for signing in, and the Caddy setup for the development machine, so that the phones can be checked from this PR on.
 - **B. Phone layout.** It has the layout, the manifest and icons, and what the app does when a chat is cut off.
 - **C. Serving on the server.** Caddy on the server serves the built files beside `/api`, and a deploy ships them.
+- **D. One chat message, one run.** The backend can tell one chat message from another, so a message runs once however often its request arrives, and the page can ask what became of it. It addresses #132, #133 and #134, which came out of the reviews of PR B.
 
-Switching the server on is done by hand after the three PRs. It is not part of #123.
+Switching the server on is done by hand after the PRs of this work. It is not part of #123. That PR D is one of the PRs it waits for is the agent's reading of D17.
 
 ## Designs to approve first
 
-PRs A and C each need a short design that the maintainer approves before the code is written.
+PRs A, C and D each need a short design that the maintainer approves before the code is written.
 
 ### PR A
 
@@ -128,6 +130,16 @@ It changes what a deploy ships. The design answers:
 - Where the built frontend is kept on the host, and how Caddy gets it.
 - How one deploy ships the frontend and the backend as one version, and how a rollback restores both.
 - What changes in the Terraform and bootstrap files, and whether the host has to be created again for it.
+
+### PR D
+
+It changes what the chat request holds. #132 has a candidate: the page sends a random ID with each message, and the backend remembers the IDs it has run. The design answers:
+
+- What a request gets that arrives a second time, also while the first run is still going.
+- How long the backend remembers an ID, and whether over a restart.
+- Whether the desktop app sends the ID too. It uses the same request.
+- How the page asks what became of one message, and what the backend can answer: not known, still running, answered, or failed after it saved something.
+- What the page does with that when the user comes back to a chat request that is still waiting (#132), and after a cut-off chat (#133).
 
 ## The PC check
 
@@ -182,6 +194,20 @@ The PR's Verification section records the three results, and names the Windows v
 | 18 | Make a deploy ship the frontend and the backend together, so that a rollback restores both. Change the Terraform and bootstrap files to match, and update the deployment guide. | |
 | PC | **[The PC check](#the-pc-check), mandatory:** the desktop app still runs on a PC with this PR's changes. | |
 
+### PR D: one chat message, one run
+
+These steps are the agent's draft from the three issues. The issues have the acceptance criteria.
+
+| | Step | Needs the maintainer |
+|---|---|---|
+| 19 | Write the design for PR D. | Approval |
+| 20 | In the backend, run a chat message once however often its request arrives, and let the page ask what became of a message (#132). | |
+| 21 | In the page, send what the design asks for with each message. When the user comes back to a chat request that is still waiting, find out from the server what became of the message (#132). | |
+| 22 | After a cut-off chat, decide what became of the message from what the server says about that one message, and not from the text of the conversation (#133). | |
+| 23 | Show a message that was given back in the message field once (#134). | |
+| 24 | Try through Caddy whether Chrome sends a chat request again when its connection breaks, and say in the PR what was seen (#132). | |
+| PC | **[The PC check](#the-pc-check), mandatory:** the desktop app still runs on a PC with this PR's changes. | |
+
 ### For every PR
 
 - [The PC check](#the-pc-check) is made on the PR's last commit. It is mandatory.
@@ -207,7 +233,7 @@ The PR's Verification section records the three results, and names the Windows v
 | The four screens work in portrait, down to the smallest supported iPhone. | 10 |
 | The on-screen keyboard does not cover the chat input. | 11 |
 | No desktop window buttons are shown in a browser. | 11 |
-| A chat that is cut off loads the history and the day's records again. | 13, and #132 for a request that never ends (D16) |
+| A chat that is cut off loads the history and the day's records again. | 13, and in PR D: 21 for a request that never ends (#132, D16), 22 for what became of the message (#133) |
 | **The server** | |
 | The server serves the built frontend over HTTPS on the API's origin, and the page files need no token. | 17 |
 | The pages are served with a `Content-Security-Policy` header. | 7, 17 |
@@ -225,10 +251,10 @@ The PR's Verification section records the three results, and names the Windows v
 
 ## What only the maintainer can do
 
-- **Approve the two designs,** in steps 2 and 16.
+- **Approve the three designs,** in steps 2, 16 and 19.
 - **Check on the real phones,** in steps 9 and 15. That includes installing the root certificate of Caddy's local certificate authority on each phone.
 - **Decide each review finding.**
-- **Switch the server on,** after the three PRs and #130 (D15).
+- **Switch the server on,** after the PRs of this work and #130 (D15). [The split](#the-split) says how PR D is read here.
 
 ## Not known yet
 
@@ -615,3 +641,21 @@ What was done for each finding:
 - **Not done:** nothing was looked at on a phone.
 - **Checks.** `npm run check` passed: format, lint, types, 146 UI tests, 52 start-up tests, 3 version tests and the build. No Java and no Python changed, so those checks were not run.
 - **The PC check.** `api.ts` and `App.tsx` changed, and the desktop app uses both. Part 1 has not been made for PR B yet, and is made on its last commit. Part 2 runs when the changes are on the PR. Part 3 is the `npm run check` above.
+
+### 2026-12-02 PR B: the second review, and PR D
+
+- **The PC check, part 2.** On the PR with the fixes for the nine findings, CI's "Windows packaged smoke" job passed. "Build and test" and "Backend container smoke" passed too. The run started about half an hour after the push, because GitHub's Actions had an outage.
+- **The automated review ran again on the fixes.** It found the fixes for findings 3, 4, 5, 6, 8 and 9 in place, named the request that never ends again, and added two findings. Both are in the fix for finding 1:
+  - **Finding 11: the text of the conversation cannot tell what became of a cut-off message.**
+    - A run can save a meal and then fail, and the backend then saves no exchange. The page gives the text back and says that Tyler did not answer, and sending it again records the meal twice. The backend's own tests pin such runs, in `AgentPersistenceIntegrationTest`. With the connection up, the backend's error warns to check the Calendar before sending again, and the page's line after a cut-off does not.
+    - The same words sent twice in a row, when the second message never arrived, count as answered, and the second message is lost.
+  - **Finding 12: a message that was given back shows in the message field again** after it was sent and the user came back to Chat from another screen. `App` keeps the text after the composer has taken it.
+- **Checked against the code:** both hold. The lost message of finding 11 and finding 12 were each run as a UI test, which was not kept. The double meal of finding 11 follows from the code and from the backend's tests, and was not run from end to end.
+- **What went wrong before:** the proposal for finding 1 said that giving the text back cannot record a meal twice. That is not so for a run that saved a meal and then failed. The record above names two limits of the fix, and not this one.
+- **The decision.** The maintainer found PR B good as it is, and asked for new issues. Finding 11 is [#133](https://github.com/phanmi/tyler_agent/issues/133) and finding 12 is [#134](https://github.com/phanmi/tyler_agent/issues/134). Nothing changed for them in PR B.
+- **PR D (D17).** Asked whether #132, #133 and #134 are done before the server is switched on, the maintainer said to target a new PR D for them.
+  - **[The split](#the-split) has PR D,** [Designs to approve first](#designs-to-approve-first) has what its design answers, and [the steps](#pr-d-one-chat-message-one-run) are 19 to 24.
+  - **The agent's reading:** PR D is a PR of this work, so the server is switched on after it. The place of PR D before or after PR C is not set. The steps of PR D and the questions for its design are the agent's draft from the three issues.
+- **The developer guide** names the two faults where it describes the cut-off chat, with their issues.
+- **The threads and the description.** Each of the twelve findings has a reply in its thread on the PR with what was decided and done, and the PR's description has the decisions.
+- **Still to do in PR B:** steps 14 and 15, and part 1 of the PC check on its last commit.
