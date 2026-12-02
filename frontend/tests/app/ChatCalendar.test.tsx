@@ -10,6 +10,7 @@ vi.mock('../../src/api', async (importOriginal) => {
     ...actual,
     loadLlmSettings: vi.fn(),
     loadChatHistory: vi.fn(),
+    sendMessage: vi.fn(),
     loadFoodByDate: vi.fn(),
   }
 })
@@ -24,12 +25,20 @@ async function openApp() {
   })
 }
 
+async function send(text: string) {
+  fireEvent.change(draft(), { target: { value: text } })
+  await act(async () => {
+    fireEvent.submit(draft().closest('form')!)
+  })
+}
+
 beforeEach(() => {
   // jsdom has no layout, so it does not implement scrolling.
   Element.prototype.scrollIntoView = vi.fn()
   vi.mocked(api.loadLlmSettings).mockRejectedValue(new Error('not needed here'))
   vi.mocked(api.loadChatHistory).mockResolvedValue([])
   vi.mocked(api.loadFoodByDate).mockResolvedValue([])
+  vi.mocked(api.sendMessage).mockResolvedValue({ id: 'reply-1', role: 'assistant', content: 'Recorded two eggs.' })
 })
 afterEach(cleanup)
 
@@ -61,4 +70,41 @@ it('lets the phone layout go to the calendar and back without losing the message
 
   expect(calendar()).toBeNull()
   expect(draft().value).toBe('two eggs and')
+})
+
+it('reads the day’s records again after an answer, whose run may have recorded a meal', async () => {
+  await openApp()
+  expect(api.loadFoodByDate).toHaveBeenCalledTimes(1)
+
+  await send('two eggs')
+
+  expect(screen.getByText('Recorded two eggs.')).toBeTruthy()
+  expect(api.loadFoodByDate).toHaveBeenCalledTimes(2)
+})
+
+// The phone layout hides the chat behind the calendar, and a hidden list cannot scroll.
+it('goes to the end of the chat on the way back from the calendar in the phone layout', async () => {
+  givePage('phone')
+  await openApp()
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: /Calendar/ }))
+  })
+  // Counts from here on, without the scrolling of the start.
+  const scroll = vi.fn()
+  Element.prototype.scrollIntoView = scroll
+
+  fireEvent.click(screen.getByRole('button', { name: /Back to chat/ }))
+
+  expect(scroll).toHaveBeenCalledTimes(1)
+})
+
+it('leaves the chat where it is when the calendar beside it is closed', async () => {
+  await openApp()
+  const scroll = vi.fn()
+  Element.prototype.scrollIntoView = scroll
+
+  fireEvent.click(screen.getByRole('button', { name: /Calendar/ }))
+
+  expect(calendar()).toBeNull()
+  expect(scroll).not.toHaveBeenCalled()
 })

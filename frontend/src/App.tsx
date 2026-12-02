@@ -46,8 +46,9 @@ export default function App({ onSignOut }: AppProps) {
   // layout it takes the chat's place while it is open (layout.css), so there it starts closed.
   const [calendarOpen, setCalendarOpen] = useState(() => !isPhoneLayout())
 
-  // recordsReloads: counts the times the day's food records may have changed behind the page's
-  // back. The food calendar reads the day again when it goes up.
+  // recordsReloads: counts the times a run may have changed the day's food records: after an
+  // answer, and after the reload that follows a cut-off chat. The food calendar reads the day
+  // again when it goes up.
   const [recordsReloads, setRecordsReloads] = useState(0)
 
   // The message whose request was cut off. It is set before each recovery starts.
@@ -79,6 +80,13 @@ export default function App({ onSignOut }: AppProps) {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, isLoading, recoveryPhase])
+
+  // In the phone layout the calendar takes the chat's place, and a list that is not shown
+  // cannot scroll. So the chat goes to its end again when it comes back, for an answer that
+  // arrived meanwhile.
+  useEffect(() => {
+    if (!calendarOpen && isPhoneLayout()) bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [calendarOpen])
 
   // Restore saved history on mount; a failed restore leaves an empty conversation.
   useEffect(() => {
@@ -127,6 +135,8 @@ export default function App({ onSignOut }: AppProps) {
       try {
         const reply = await sendMessage(text)
         setMessages((prev) => [...prev, reply])
+        // The run behind the answer may have recorded a meal.
+        setRecordsReloads((count) => count + 1)
       } catch (err) {
         // Whether the server got the message is unknown, so no error is shown that would invite
         // the user to send it again. The screen is brought back in line with the server instead.
