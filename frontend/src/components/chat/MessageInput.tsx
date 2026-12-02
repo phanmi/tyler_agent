@@ -49,7 +49,7 @@ export default function MessageInput({ onSend, disabled, thinking, initialText }
         value={value}
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={handleKeyDown}
-        placeholder="Write a message... (Ctrl + Enter to send)"
+        placeholder="Write a message..."
         disabled={disabled}
         rows={4}
       />

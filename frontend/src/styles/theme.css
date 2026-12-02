@@ -13,6 +13,13 @@ body,
   height: 100%;
 }
 
+/* The page reaches the screen's edges on a phone (viewport-fit=cover in index.html). The root
+   keeps every screen clear of what the phone draws over the top and the sides, and the values
+   are zero where it draws nothing. The bottom edge is the navigation's (layout.css). */
+#root {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+
 body {
   margin: 0;
   font-family: var(--font-sans);
