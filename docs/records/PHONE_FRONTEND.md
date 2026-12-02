@@ -73,7 +73,7 @@ Nothing else in `frontend/src` depends on Electron.
 
 ## The split
 
-The work is four PRs. A, B and C come in this order. D was added on 2026-12-02 (D17), and its place in the order is not set.
+The work is four PRs. A, B and C come in this order. D was added on 2026-12-02 (D17), and its place in the order is not set. PR B was merged before step 14 was done, so the user docs come in a PR of their own, with documents only.
 
 - **A. Start in a browser and sign in.** It has the backend and frontend changes for signing in, and the Caddy setup for the development machine, so that the phones can be checked from this PR on.
 - **B. Phone layout.** It has the layout, the manifest and icons, and what the app does when a chat is cut off.
@@ -191,7 +191,7 @@ The PR's Verification section records the three results, and names the Windows v
 |---|---|---|
 | 16 | Write the design for what a deploy ships. | Approval |
 | 17 | Make Caddy on the server serve the built files over HTTPS beside `/api`, with the same security headers as on the development machine: its Caddyfile imports the two shared files in `caddy/`. Start the backend container with the forwarded-headers setting of D13. The page files need no token, and every `/api` request still needs the token or the cookie. | |
-| 18 | Make a deploy ship the frontend and the backend together, so that a rollback restores both. Change the Terraform and bootstrap files to match, and update the deployment guide. | |
+| 18 | Make a deploy ship the frontend and the backend together, so that a rollback restores both. Change the Terraform and bootstrap files to match, and update the deployment guide. The [user guide](../guides/PHONE.md) then names this server beside the development machine. | |
 | PC | **[The PC check](#the-pc-check), mandatory:** the desktop app still runs on a PC with this PR's changes. | |
 
 ### PR D: one chat message, one run
@@ -203,7 +203,7 @@ These steps are the agent's draft from the three issues. The issues have the acc
 | 19 | Write the design for PR D. | Approval |
 | 20 | In the backend, run a chat message once however often its request arrives, and let the page ask what became of a message (#132). | |
 | 21 | In the page, send what the design asks for with each message. When the user comes back to a chat request that is still waiting, find out from the server what became of the message (#132). | |
-| 22 | After a cut-off chat, decide what became of the message from what the server says about that one message, and not from the text of the conversation (#133). | |
+| 22 | After a cut-off chat, decide what became of the message from what the server says about that one message, and not from the text of the conversation (#133). The developer guide and the [user guide](../guides/PHONE.md) then lose what they say about the guess. | |
 | 23 | Show a message that was given back in the message field once (#134). | |
 | 24 | Try through Caddy whether Chrome sends a chat request again when its connection breaks, and say in the PR what was seen (#132). | |
 | PC | **[The PC check](#the-pc-check), mandatory:** the desktop app still runs on a PC with this PR's changes. | |
@@ -268,6 +268,9 @@ These steps are the agent's draft from the three issues. The issues have the acc
 - **Whether Safari drops the cookie of a request that the page cancelled.** Signing out relies on it. It was tried in Chrome on the development machine only.
 - **Whether an iPhone accepts Caddy's certificate for an IP address.** Apple's requirements speak only of a name in the certificate. The Galaxy accepted it in step 9. If the iPhone does not, the phones need a name for the machine that they can turn into its address. The first check on an iPhone finds out.
 - **What the Galaxy calls the settings for a root certificate.** No page of Samsung's was found for it, so the [phone guide](../guides/PHONE_DEVELOPMENT.md) has Google's names. The guide gets the Galaxy's names when the maintainer gives them.
+- **What the browsers call the entries that add Tyler to the home screen.** The [user guide](../guides/PHONE.md) has the makers' names. Google's and Apple's are from their help pages. Samsung's is from a page for developers, because no help page of Samsung's was found for it, and the guide leaves the place of the entry open. Step 15 shows what the Galaxy's two browsers say.
+- **Whether Samsung Internet opens Tyler from the home screen without its address bar.** Tyler has a manifest and no service worker. Chrome's list of what a site needs to be installed names no service worker. Samsung's page for developers says that a site whose manifest asks for `standalone` opens without the address bar. Its pages do not say whether the browser wants a service worker as well. Step 15 shows it.
+- **Whether Tyler on the home screen is signed in when the browser is.** No page of Apple's or of WebKit's that was read says whether an iPhone's home-screen app shares Safari's cookies, and nothing was read on it for the Galaxy's browsers. So the user guide says that the home screen can ask for the token once more. Step 15 shows it for the Galaxy, and the first check on an iPhone for Safari.
 
 ## Not part of this work
 
@@ -660,3 +663,28 @@ What was done for each finding:
 - **The threads and the description.** Each of the twelve findings has a reply in its thread on the PR with what was decided and done, and the PR's description has the decisions.
 - **A third review,** of the commit with this entry, found one thing. The developer guide still said that the read makes the message's fate known, beside the two faults that show it does not. The guide now calls the comparison a guess and lists how it goes wrong. The comment in `cutOffOutcome.ts` says the same as the guide did, and was left as it is.
 - **Still to do in PR B:** steps 14 and 15, and part 1 of the PC check on its last commit.
+
+### 2026-12-02 Step 14: the user docs
+
+PR B was merged on 2026-12-02, and the maintainer asked for step 14 to start. CI's three jobs had passed on PR B's last commit, "Windows packaged smoke" among them. The branch `issue#123` was brought up to `main`. Step 14 changes documents only, and comes as a PR of its own.
+
+- **The user guide is new:** [Use Tyler on a phone](../guides/PHONE.md), in `docs/guides/`.
+  - It has the four things that #123 asks of the docs: the supported phones and browsers, adding Tyler to the home screen, signing in, and what to do when the token is replaced on the server.
+  - It also says how to sign out, how to remove Tyler from a phone, where the data is, what is in another place than in the desktop app, and what Tyler says when a chat is cut off.
+- **Other documents:**
+  - The README has a short section "On a phone" that leads to the guide, and "Your data" says where a phone's data is.
+  - The documentation index has a row for the guide.
+  - The developer guide and the guide for serving to a phone link to it.
+- **Where the wording comes from:**
+  - **Tyler's own screens:** the messages are quoted from the code, in `TokenScreen`, `SignOutCard`, `App` and `cutOffOutcome.ts`.
+  - **Chrome:** Google's help page "Use web apps", and Chrome's page for developers for what a shortcut does.
+  - **Safari:** Apple's page "Turn a website into an app in Safari on iPhone".
+  - **Samsung Internet:** a page of Samsung's for developers. No help page of Samsung's was found for adding a page to the home screen.
+- **Nothing was tried on a phone.** The steps for the three browsers are the makers', not the agent's own. [Not known yet](#not-known-yet) has three new entries for what only a phone can show.
+- **Choices that the maintainer has not confirmed:**
+  - a guide of its own, and not a longer README;
+  - the guide names the development machine as the server a phone can use, and no other. Step 18 adds the server;
+  - the guide tells the user about the two faults of the cut-off chat (#133) and about the other tab when signing out (#130), each with what to do meanwhile. These lines go when the two issues are done, and step 22 says so for #133;
+  - the iPhone is in the guide as a supported phone (D6), with Apple's steps. Nothing of it was tried on an iPhone (D14).
+- **Checks:** every relative link in the 42 markdown files was followed, 500 in all, and none is broken. No code changed, so no tests were run.
+- **Not reported to the agent:** whether step 15, and part 1 of the PC check on PR B's last commit, were made.

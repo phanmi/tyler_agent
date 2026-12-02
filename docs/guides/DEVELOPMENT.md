@@ -99,7 +99,7 @@ Electron loads the built frontend and starts the backend automatically. Rebuild 
 
 The command builds the frontend, starts the backend, and starts Caddy with [caddy/Caddyfile.development](../../caddy/Caddyfile.development). Caddy signs the certificate with a certificate authority of its own, so a browser trusts the page only where that authority's root certificate is installed. Starting Caddy installs it nowhere.
 
-The [phone guide](PHONE_DEVELOPMENT.md) has every step: installing Caddy, making the token, choosing the address, starting, and putting the root certificate on an iPhone or an Android phone and removing it again.
+The [phone guide](PHONE_DEVELOPMENT.md) has every step: installing Caddy, making the token, choosing the address, starting, and putting the root certificate on an iPhone or an Android phone and removing it again. [Use Tyler on a phone](PHONE.md) is the guide for the person who holds the phone.
 
 ### Backend only
 

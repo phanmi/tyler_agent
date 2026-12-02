@@ -1,6 +1,6 @@
 # Serve Tyler to a phone from the development machine
 
-[Developer guide](DEVELOPMENT.md) | [Phone frontend record](../records/PHONE_FRONTEND.md) | [Documentation index](../README.md)
+[Developer guide](DEVELOPMENT.md) | [Use Tyler on a phone](PHONE.md) | [Phone frontend record](../records/PHONE_FRONTEND.md) | [Documentation index](../README.md)
 
 This guide is for using Tyler on a real phone from the development machine. The machine serves the built frontend over HTTPS with [Caddy](https://caddyserver.com), and a phone on the same network opens it in its browser.
 
@@ -155,6 +155,8 @@ There is no second step as on the iPhone. On a Galaxy, Chrome and Samsung Intern
 2. The page asks for the access token. Paste it and tap **Sign in**.
 
 With the root in place the browser shows no certificate warning. If it shows one, do not go on past it and do not paste the token: the token is only safe on a connection the phone trusts. [When it does not work](#when-it-does-not-work) lists what to check.
+
+[Use Tyler on a phone](PHONE.md) goes on from here. It says how to add Tyler to the home screen, what the token screen's messages mean, and what a phone shows when the token is replaced.
 
 ## The development machine's own browser
 
