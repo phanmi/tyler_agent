@@ -658,4 +658,5 @@ What was done for each finding:
   - **The agent's reading:** PR D is a PR of this work, so the server is switched on after it. The place of PR D before or after PR C is not set. The steps of PR D and the questions for its design are the agent's draft from the three issues.
 - **The developer guide** names the two faults where it describes the cut-off chat, with their issues.
 - **The threads and the description.** Each of the twelve findings has a reply in its thread on the PR with what was decided and done, and the PR's description has the decisions.
+- **A third review,** of the commit with this entry, found one thing. The developer guide still said that the read makes the message's fate known, beside the two faults that show it does not. The guide now calls the comparison a guess and lists how it goes wrong. The comment in `cutOffOutcome.ts` says the same as the guide did, and was left as it is.
 - **Still to do in PR B:** steps 14 and 15, and part 1 of the PC check on its last commit.
