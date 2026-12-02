@@ -134,24 +134,40 @@ describe('signing out', () => {
     expect(backend.cancelled('GET /api/agent/history')).toBe(false)
   })
 
-  it('leaves a request its own way of being cancelled, and cancels it as well', async () => {
-    const api = await freshApi()
-    const backend = slowBackend()
-    const own = new AbortController()
-    const settings = api.loadLlmSettings(own.signal)
+  // Safari before 17.4 and Chrome before 116 have no AbortSignal.any.
+  it.each(['with AbortSignal.any', 'without AbortSignal.any'])(
+    'leaves a request its own way of being cancelled, and cancels it as well, in a browser %s',
+    async (browser) => {
+      if (browser === 'without AbortSignal.any') vi.stubGlobal('AbortSignal', withoutAny(AbortSignal))
+      const api = await freshApi()
+      const backend = slowBackend()
+      const own = new AbortController()
+      const settings = api.loadLlmSettings(own.signal)
 
-    own.abort()
+      own.abort()
 
-    expect(backend.cancelled('GET /api/llm/settings')).toBe(true)
-    await expect(settings).rejects.toMatchObject({ name: 'AbortError' })
+      expect(backend.cancelled('GET /api/llm/settings')).toBe(true)
+      await expect(settings).rejects.toMatchObject({ name: 'AbortError' })
 
-    const again = api.loadLlmSettings(new AbortController().signal)
-    void api.signOut()
+      const again = api.loadLlmSettings(new AbortController().signal)
+      void api.signOut()
 
-    expect(backend.cancelled('GET /api/llm/settings')).toBe(true)
-    await expect(again).rejects.toMatchObject({ message: CANCELLED })
-  })
+      expect(backend.cancelled('GET /api/llm/settings')).toBe(true)
+      await expect(again).rejects.toMatchObject({ message: CANCELLED })
+
+      // A request whose caller has cancelled it already does not go on.
+      void api.loadLlmSettings(own.signal).catch(() => {})
+      expect(backend.cancelled('GET /api/llm/settings')).toBe(true)
+    },
+  )
 })
+
+// The browser's AbortSignal as it was before it had `any`.
+function withoutAny(real: typeof AbortSignal): typeof AbortSignal {
+  return new Proxy(real, {
+    get: (target, key): unknown => (key === 'any' ? undefined : Reflect.get(target, key)),
+  })
+}
 
 describe('a chat whose connection fails', () => {
   // The page then reads the server's state again and does not take the message for unsent

@@ -75,13 +75,27 @@ export function configureApiBaseUrl(baseUrl: string, token: string): void {
   accessToken = token
 }
 
+// A signal that aborts when either of two does, with that one's reason. AbortSignal.any does
+// this where the browser has it, which is from Safari 17.4 and Chrome 116. An older browser gets
+// a controller of the request's own, and each signal aborts it. A listener stays on a signal
+// that never aborts. Only the load of the provider settings comes this way.
+function abortedByEither(first: AbortSignal, second: AbortSignal): AbortSignal {
+  if (typeof AbortSignal.any === 'function') return AbortSignal.any([first, second])
+  const either = new AbortController()
+  for (const signal of [first, second]) {
+    if (signal.aborted) either.abort(signal.reason)
+    else signal.addEventListener('abort', () => either.abort(signal.reason), { once: true })
+  }
+  return either.signal
+}
+
 // Every backend request goes through here so none can miss the access token, so a refusal of
 // the token is noticed whichever request meets it, and so signing out can cancel it.
 async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers)
   if (accessToken) headers.set(ACCESS_TOKEN_HEADER, accessToken)
   // A caller's own signal still cancels its request.
-  const signal = init.signal ? AbortSignal.any([init.signal, requestsUnderWay.signal]) : requestsUnderWay.signal
+  const signal = init.signal ? abortedByEither(init.signal, requestsUnderWay.signal) : requestsUnderWay.signal
   const sentAfterSignIn = signIns
   const res = await fetch(`${apiBase}${path}`, { ...init, headers, signal })
   if (refusesAccessToken(res) && sentAfterSignIn === signIns) {
