@@ -49,8 +49,9 @@ interface FakeBackend {
   // Whether the browser holds a cookie the backend accepts. The page never sees the cookie itself.
   accepts: boolean
   calls: Call[]
-  // Lets a test answer a request its own way; undefined leaves it to the usual answers.
-  takeOver: (call: Call) => Promise<Response> | undefined
+  // Lets a test answer a request its own way; undefined leaves it to the usual answers. The
+  // signal is the request's, for an answer that waits until the page cancels the request.
+  takeOver: (call: Call, signal: AbortSignal) => Promise<Response> | undefined
   sessionCalls: () => Call[]
 }
 
@@ -70,7 +71,7 @@ function startBackend(accepts: boolean): FakeBackend {
       body: init.body ?? null,
     }
     backend.calls.push(call)
-    const taken = backend.takeOver(call)
+    const taken = backend.takeOver(call, init.signal!)
     if (taken) return taken
     const route = `${call.method} ${url.split('?')[0]}`
     if (route === 'POST /api/session') {
@@ -301,6 +302,40 @@ describe('a page that a web server serves', () => {
     expect(appShown()).toBe(true)
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign out' }).disabled).toBe(false)
     expect(backend.accepts).toBe(true)
+  })
+
+  // Signing out cancels a chat that is under way, and the backend finishes its run all the same.
+  // So the page must not show an error that invites sending the message again.
+  it('reads the conversation again when a sign-out that failed had cancelled a chat', async () => {
+    const backend = open('served', true)
+    const composer = await screen.findByPlaceholderText(/Write a message/)
+    await waitFor(() => expect(composer).toHaveProperty('disabled', false))
+    backend.takeOver = (call, signal) => {
+      // The chat gets no answer. It ends when the page cancels it, as a browser ends a request.
+      if (call.url === '/api/agent/chat') {
+        return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason as Error)))
+      }
+      if (call.method === 'DELETE') return Promise.reject(new TypeError('Failed to fetch'))
+      // What the backend has saved once the run has ended.
+      if (call.url === '/api/agent/history') {
+        return Promise.resolve(
+          json([
+            { role: 'user', content: 'two eggs' },
+            { role: 'assistant', content: 'Recorded two eggs.' },
+          ]),
+        )
+      }
+      return undefined
+    }
+    fireEvent.change(composer, { target: { value: 'two eggs' } })
+    fireEvent.submit(composer.closest('form')!)
+
+    fireEvent.click(await openSettings())
+
+    expect(await screen.findByText(/still signed in/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Chat/ }))
+    expect(await screen.findByText('Recorded two eggs.')).toBeTruthy()
+    expect(screen.queryByText(/^Error:/)).toBeNull()
   })
 })
 

@@ -11,10 +11,12 @@ import org.springframework.context.annotation.Primary;
 import org.tyler.TylerAgentApplication;
 import org.tyler.service.apiKey.IApiKeyService;
 
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
@@ -66,6 +68,27 @@ final class PersistenceTestApplication implements AutoCloseable {
     }
 
     JsonNode get(String path) throws Exception { return http("GET", path, null, 200); }
+
+    CompletableFuture<HttpResponse<String>> getAsync(String path) {
+        return client.sendAsync(request("GET", path, null), HttpResponse.BodyHandlers.ofString());
+    }
+
+    /**
+     * Sends a chat request on a bare socket and reads no answer. Closing the socket drops the
+     * connection while the run is under way, as a phone does when it puts the page to sleep.
+     */
+    Socket chatOnSocket(String scenario) throws Exception {
+        byte[] content = JSON.writeValueAsBytes(java.util.Map.of("message", scenario));
+        URI address = URI.create(base);
+        Socket socket = new Socket(address.getHost(), address.getPort());
+        String head = "POST /api/agent/chat HTTP/1.1\r\nHost: " + address.getAuthority()
+                + "\r\nContent-Type: application/json\r\nContent-Length: " + content.length + "\r\n\r\n";
+        var out = socket.getOutputStream();
+        out.write(head.getBytes(StandardCharsets.US_ASCII));
+        out.write(content);
+        out.flush();
+        return socket;
+    }
 
     static JsonNode body(HttpResponse<String> response, int status) throws Exception {
         assertEquals(status, response.statusCode(), response.body());

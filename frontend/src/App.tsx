@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { clearChatHistory, loadChatHistory, sendMessage } from './api'
+import { ChatCutOffError, clearChatHistory, loadChatHistory, sendMessage } from './api'
 import type { Message } from './types'
 import FoodCalendar from './components/food/FoodCalendar'
+import { cutOffNotice, endsWithAnswerTo } from './components/chat/cutOffOutcome'
 import MessageBubble from './components/chat/MessageBubble'
 import MessageInput from './components/chat/MessageInput'
+import { useCutOffRecovery } from './components/chat/useCutOffRecovery'
 import SettingsPage from './components/settings/SettingsPage'
 import { findProvider, useLlmSettings } from './components/settings/useLlmSettings'
+import { isPhoneLayout } from './components/layout/phoneLayout'
 import Sidebar from './components/layout/Sidebar'
 import type { View } from './components/layout/Sidebar'
 import TitleBar from './components/layout/TitleBar'
@@ -39,17 +42,51 @@ export default function App({ onSignOut }: AppProps) {
   const [isHistoryLoading, setIsHistoryLoading] = useState(true)
   // view: switch between chat and settings using local state.
   const [view, setView] = useState<View>('chat')
-  // calendarOpen: expand or collapse the food calendar beside the chat.
-  const [calendarOpen, setCalendarOpen] = useState(true)
+  // calendarOpen: show or hide the food calendar. Beside the chat it starts open. In the phone
+  // layout it takes the chat's place while it is open (layout.css), so there it starts closed.
+  const [calendarOpen, setCalendarOpen] = useState(() => !isPhoneLayout())
+
+  // recordsReloads: counts the times a run may have changed the day's food records: after an
+  // answer, and after the reload that follows a cut-off chat. The food calendar reads the day
+  // again when it goes up.
+  const [recordsReloads, setRecordsReloads] = useState(0)
+
+  // The message whose request was cut off. It is set before each recovery starts.
+  const cutOffText = useRef('')
+  // returnedDraft: a message that a cut-off chat left unanswered, given back to the composer.
+  // `returns` is the composer's key, so a new value mounts a composer whose draft starts as
+  // `text`. The composer is closed from sending until the reload has ended, so the draft that
+  // the new composer replaces is always empty.
+  const [returnedDraft, setReturnedDraft] = useState({ text: '', returns: 0 })
+
+  // After a cut-off chat the server's run may have finished and saved its records, so the
+  // screen takes the conversation and the day's records from the server again. A message that
+  // the server's conversation shows as unanswered goes back into the composer.
+  const reloadAfterCutOff = useCallback(async () => {
+    const history = await loadChatHistory()
+    const text = cutOffText.current
+    const answered = endsWithAnswerTo(history, text)
+    setMessages([...history, cutOffNotice(answered)])
+    if (!answered) setReturnedDraft((draft) => ({ text, returns: draft.returns + 1 }))
+    setRecordsReloads((count) => count + 1)
+  }, [])
+  const { phase: recoveryPhase, recover: recoverFromCutOff } = useCutOffRecovery(reloadAfterCutOff)
 
   // Anchor at the end of the message list for automatic scrolling.
   const bottomRef = useRef<HTMLDivElement>(null)
 
-  // Scroll to the bottom when messages or loading state change.
+  // Scroll to the bottom when messages, loading state or the state of a recovery change.
   // Keep this DOM effect in App so each update scrolls the correct container once.
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages, isLoading])
+  }, [messages, isLoading, recoveryPhase])
+
+  // In the phone layout the calendar takes the chat's place, and a list that is not shown
+  // cannot scroll. So the chat goes to its end again when it comes back, for an answer that
+  // arrived meanwhile.
+  useEffect(() => {
+    if (!calendarOpen && isPhoneLayout()) bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [calendarOpen])
 
   // Restore saved history on mount; a failed restore leaves an empty conversation.
   useEffect(() => {
@@ -98,7 +135,16 @@ export default function App({ onSignOut }: AppProps) {
       try {
         const reply = await sendMessage(text)
         setMessages((prev) => [...prev, reply])
+        // The run behind the answer may have recorded a meal.
+        setRecordsReloads((count) => count + 1)
       } catch (err) {
+        // Whether the server got the message is unknown, so no error is shown that would invite
+        // the user to send it again. The screen is brought back in line with the server instead.
+        if (err instanceof ChatCutOffError) {
+          cutOffText.current = text
+          recoverFromCutOff()
+          return
+        }
         setMessages((prev) => [
           ...prev,
           {
@@ -111,7 +157,7 @@ export default function App({ onSignOut }: AppProps) {
         setIsLoading(false)
       }
     },
-    [missingKeyProvider],
+    [missingKeyProvider, recoverFromCutOff],
   )
 
   // Clear saved and displayed history; show an assistant error message on failure.
@@ -142,7 +188,7 @@ export default function App({ onSignOut }: AppProps) {
 
         <main className="app-main">
           {view === 'chat' ? (
-            <div className="chat-view">
+            <div className={calendarOpen ? 'chat-view chat-view--calendar-open' : 'chat-view'}>
               {/* Main chat area. */}
               <section className="chat-pane card">
                 <header className="chat-pane__header">
@@ -177,18 +223,43 @@ export default function App({ onSignOut }: AppProps) {
                     <MessageBubble key={msg.id} message={msg} />
                   ))}
                   {isLoading && <div className="loading-bubble">Thinking...</div>}
+                  {(recoveryPhase === 'due' || recoveryPhase === 'loading') && (
+                    <div className="loading-bubble" role="status">
+                      The connection was lost. Loading the conversation again...
+                    </div>
+                  )}
+                  {recoveryPhase === 'failed' && (
+                    <div className="chat-recovery" role="alert">
+                      <p>The connection was lost, and the conversation could not be loaded again.</p>
+                      <button type="button" onClick={recoverFromCutOff}>
+                        Try again
+                      </button>
+                    </div>
+                  )}
                   {/* The anchor stays at the end of the list for the scrolling effect. */}
                   <div ref={bottomRef} />
                 </div>
 
-                <MessageInput onSend={(text) => void handleSend(text)} disabled={isLoading || isHistoryLoading} />
+                {/* The composer stays closed until a cut-off chat is settled: sending the message
+                    again before the server's state is known could record a meal twice. */}
+                <MessageInput
+                  key={returnedDraft.returns}
+                  initialText={returnedDraft.text}
+                  onSend={(text) => void handleSend(text)}
+                  disabled={isLoading || isHistoryLoading || recoveryPhase !== 'idle'}
+                  thinking={isLoading || isHistoryLoading}
+                />
                 <p className="hint">Shift + Enter for a new line. Ctrl + Enter to send.</p>
               </section>
 
               {/* Collapsible food calendar; closing it gives the chat more space. */}
               {calendarOpen && (
                 <aside className="calendar-panel">
-                  <FoodCalendar />
+                  {/* Shown in the phone layout only, where the calendar hides the chat's header. */}
+                  <button type="button" className="calendar-panel__back" onClick={() => setCalendarOpen(false)}>
+                    ← Back to chat
+                  </button>
+                  <FoodCalendar reloads={recordsReloads} />
                 </aside>
               )}
             </div>

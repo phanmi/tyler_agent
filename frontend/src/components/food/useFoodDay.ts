@@ -30,13 +30,22 @@ type DeleteTarget = { kind: 'one'; date: string; entry: FoodEntry } | { kind: 'd
 const visitOf = (value: Date): Visit => ({ value, date: toDateString(value) })
 const message = (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback)
 
-/** Owns the selected food day: its keyed read, delete confirmation, and per-date delete locks. */
-export function useFoodDay() {
+/**
+ * Owns the selected food day: its keyed read, delete confirmation, and per-date delete locks.
+ *
+ * `reloads` is the owner's count of the times the records may have changed without this hook
+ * knowing, for example after a chat whose answer never arrived. The day is read again whenever
+ * it goes up.
+ */
+export function useFoodDay(reloads = 0) {
   const [visit, setVisit] = useState(() => visitOf(new Date()))
   // Async completions compare against the latest visit, which their closures cannot see.
   const visitRef = useRef(visit)
   // Bumped after a successful delete to re-read the affected day and discard reads started before it.
-  const [revision, setRevision] = useState(0)
+  const [deletions, setDeletions] = useState(0)
+  // One number for the state of the data: it grows with every delete here and every reload asked
+  // for from outside, so a read started before either is discarded.
+  const revision = deletions + reloads
   const [read, setRead] = useState<FoodRead | null>(null)
   const [pendingDelete, setPendingDelete] = useState<{ visit: Visit; target: DeleteTarget } | null>(null)
   const [deleteError, setDeleteError] = useState<{ visit: Visit; message: string } | null>(null)
@@ -99,7 +108,7 @@ export function useFoodDay() {
       if (target.kind === 'one') await deleteFood(target.entry.id)
       else await deleteFoodByDate(target.date)
       // Refresh the day only while it is shown; other days read fresh on their next visit.
-      if (visitRef.current.date === target.date) setRevision((current) => current + 1)
+      if (visitRef.current.date === target.date) setDeletions((current) => current + 1)
     } catch (err) {
       // Like the refresh above, report to whichever visit of this date is shown, even one started while deleting.
       const current = visitRef.current

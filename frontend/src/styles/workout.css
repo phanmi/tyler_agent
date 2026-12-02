@@ -186,12 +186,35 @@
 }
 
 @media (max-width: 900px) {
+  /* Stacked, the page scrolls as a whole and each card is as tall as its content. Left to
+     share the page's height, the two cards would get half of it each, with the rest of the
+     calendar out of sight and the rest of the exercises outside their card. */
   .workout-page {
     overflow-y: auto;
     grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: max-content;
   }
 
   .workout-details {
     overflow: visible;
+  }
+}
+
+/* ===== Phone layout (tokens.css says where the width comes from) ===== */
+@media (max-width: 700px) {
+  /* A long exercise name keeps its line, and the buttons go under it. */
+  .workout-item {
+    flex-wrap: wrap;
+  }
+
+  /* Two fields side by side leave each too narrow for its label. */
+  .workout-form__row {
+    flex-direction: column;
+  }
+
+  /* The fields take their size from their label, which is smaller. */
+  .workout-form input,
+  .workout-preferences select {
+    font-size: var(--font-touch-field);
   }
 }

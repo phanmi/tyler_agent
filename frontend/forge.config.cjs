@@ -7,7 +7,8 @@ module.exports = {
     executableName: 'Tyler',
     asar: true,
     // Executables and native libraries must remain ordinary files outside ASAR.
-    ignore: [/^\/(tests|src|scripts|out2)(\/|$)/, /^\/.*\.(?:ts|tsx|log)$/],
+    // public/ is left out because the build has already copied its files into dist/.
+    ignore: [/^\/(tests|src|scripts|out2|public)(\/|$)/, /^\/.*\.(?:ts|tsx|log)$/],
   },
   hooks: {
     prePackage: async (config) => {

@@ -2,7 +2,24 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- viewport-fit=cover: on a phone the page reaches the screen's edges, and the styles keep
+         clear of the system's bars with env(safe-area-inset-*) on all four sides (theme.css for
+         the top and the sides, layout.css for the bottom).
+         interactive-widget=resizes-content: the on-screen keyboard makes the page shorter, so the
+         chat field stays above it. Chrome on Android follows this from version 108, and Samsung
+         Internet is built on the same engine. Safari does not follow it. -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <!-- A phone adds Tyler to its home screen with the name and icons that the manifest gives,
+         and opens it from there without the browser's bars. An iPhone takes its icon and name
+         from the two apple tags. The colour is the page's background (tokens.css, bg). -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#f6f7fb" />
+    <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="Tyler" />
     <title>Tyler Agent</title>
   </head>
   <body>

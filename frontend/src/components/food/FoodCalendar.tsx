@@ -9,10 +9,16 @@ function fmt(value?: number | null): string {
   return value == null ? '—' : String(value)
 }
 
+interface FoodCalendarProps {
+  // The owner's count of the times the records may have changed behind the calendar's back; the
+  // shown day is read again whenever it goes up.
+  reloads?: number
+}
+
 // Select a date to load food records, nutrition totals, and deletion controls.
 // Calendar state belongs here and does not affect chat message state.
-export default function FoodCalendar() {
-  const day = useFoodDay()
+export default function FoodCalendar({ reloads = 0 }: FoodCalendarProps) {
+  const day = useFoodDay(reloads)
   const { foods, pendingDelete } = day
 
   // Daily nutrition totals treat missing values as zero.

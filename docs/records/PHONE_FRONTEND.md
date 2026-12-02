@@ -27,6 +27,8 @@ This tracker covers issue #123: running the frontend on iPhone and Android as a 
 | D13 | 2026-11-27 | Behind Caddy, the backend takes the page's scheme, host and port from the forwarded headers that Caddy sends. That is option A of [Q1](#q1-decided-as-d13). |
 | D14 | 2026-11-29 | The check of step 9 is made on the Galaxy alone. No iPhone is at hand, and the Galaxy is enough for now. The [execution record](#2026-11-29-step-9-the-check-on-the-galaxy) says what that leaves unchecked. |
 | D15 | 2026-11-29 | Signing out while another tab has a request under way is fixed on the server, in [#130](https://github.com/phanmi/tyler_agent/issues/130), and not in PR A. #130 is done before the server is switched on. The [execution record](#2026-11-29-pr-a-the-other-tab-goes-to-130) says how this was decided. |
+| D16 | 2026-12-02 | Two cases of a chat go to [#132](https://github.com/phanmi/tyler_agent/issues/132), with a design first, and not into PR B: a chat request that the browser sends a second time by itself, and a chat request that never ends. The [execution record](#2026-12-02-pr-b-the-nine-findings-are-decided) says how this was decided. |
+| D17 | 2026-12-02 | [#132](https://github.com/phanmi/tyler_agent/issues/132), [#133](https://github.com/phanmi/tyler_agent/issues/133) and [#134](https://github.com/phanmi/tyler_agent/issues/134) are addressed in a fourth PR of this work, PR D. PR B stays as it is. The [execution record](#2026-12-02-pr-b-the-second-review-and-pr-d) says how this was decided, and what in it is the agent's reading. |
 
 ### Points in #123 the maintainer has not confirmed
 
@@ -71,17 +73,18 @@ Nothing else in `frontend/src` depends on Electron.
 
 ## The split
 
-The work is three PRs, in this order.
+The work is four PRs. A, B and C come in this order. D was added on 2026-12-02 (D17), and its place in the order is not set.
 
 - **A. Start in a browser and sign in.** It has the backend and frontend changes for signing in, and the Caddy setup for the development machine, so that the phones can be checked from this PR on.
 - **B. Phone layout.** It has the layout, the manifest and icons, and what the app does when a chat is cut off.
 - **C. Serving on the server.** Caddy on the server serves the built files beside `/api`, and a deploy ships them.
+- **D. One chat message, one run.** The backend can tell one chat message from another, so a message runs once however often its request arrives, and the page can ask what became of it. It addresses #132, #133 and #134, which came out of the reviews of PR B.
 
-Switching the server on is done by hand after the three PRs. It is not part of #123.
+Switching the server on is done by hand after the PRs of this work. It is not part of #123. That PR D is one of the PRs it waits for is the agent's reading of D17.
 
 ## Designs to approve first
 
-PRs A and C each need a short design that the maintainer approves before the code is written.
+PRs A, C and D each need a short design that the maintainer approves before the code is written.
 
 ### PR A
 
@@ -127,6 +130,16 @@ It changes what a deploy ships. The design answers:
 - Where the built frontend is kept on the host, and how Caddy gets it.
 - How one deploy ships the frontend and the backend as one version, and how a rollback restores both.
 - What changes in the Terraform and bootstrap files, and whether the host has to be created again for it.
+
+### PR D
+
+It changes what the chat request holds. #132 has a candidate: the page sends a random ID with each message, and the backend remembers the IDs it has run. The design answers:
+
+- What a request gets that arrives a second time, also while the first run is still going.
+- How long the backend remembers an ID, and whether over a restart.
+- Whether the desktop app sends the ID too. It uses the same request.
+- How the page asks what became of one message, and what the backend can answer: not known, still running, answered, or failed after it saved something.
+- What the page does with that when the user comes back to a chat request that is still waiting (#132), and after a cut-off chat (#133).
 
 ## The PC check
 
@@ -181,6 +194,20 @@ The PR's Verification section records the three results, and names the Windows v
 | 18 | Make a deploy ship the frontend and the backend together, so that a rollback restores both. Change the Terraform and bootstrap files to match, and update the deployment guide. | |
 | PC | **[The PC check](#the-pc-check), mandatory:** the desktop app still runs on a PC with this PR's changes. | |
 
+### PR D: one chat message, one run
+
+These steps are the agent's draft from the three issues. The issues have the acceptance criteria.
+
+| | Step | Needs the maintainer |
+|---|---|---|
+| 19 | Write the design for PR D. | Approval |
+| 20 | In the backend, run a chat message once however often its request arrives, and let the page ask what became of a message (#132). | |
+| 21 | In the page, send what the design asks for with each message. When the user comes back to a chat request that is still waiting, find out from the server what became of the message (#132). | |
+| 22 | After a cut-off chat, decide what became of the message from what the server says about that one message, and not from the text of the conversation (#133). | |
+| 23 | Show a message that was given back in the message field once (#134). | |
+| 24 | Try through Caddy whether Chrome sends a chat request again when its connection breaks, and say in the PR what was seen (#132). | |
+| PC | **[The PC check](#the-pc-check), mandatory:** the desktop app still runs on a PC with this PR's changes. | |
+
 ### For every PR
 
 - [The PC check](#the-pc-check) is made on the PR's last commit. It is mandatory.
@@ -206,7 +233,7 @@ The PR's Verification section records the three results, and names the Windows v
 | The four screens work in portrait, down to the smallest supported iPhone. | 10 |
 | The on-screen keyboard does not cover the chat input. | 11 |
 | No desktop window buttons are shown in a browser. | 11 |
-| A chat that is cut off loads the history and the day's records again. | 13 |
+| A chat that is cut off loads the history and the day's records again. | 13, and in PR D: 21 for a request that never ends (#132, D16), 22 for what became of the message (#133) |
 | **The server** | |
 | The server serves the built frontend over HTTPS on the API's origin, and the page files need no token. | 17 |
 | The pages are served with a `Content-Security-Policy` header. | 7, 17 |
@@ -224,15 +251,18 @@ The PR's Verification section records the three results, and names the Windows v
 
 ## What only the maintainer can do
 
-- **Approve the two designs,** in steps 2 and 16.
+- **Approve the three designs,** in steps 2, 16 and 19.
 - **Check on the real phones,** in steps 9 and 15. That includes installing the root certificate of Caddy's local certificate authority on each phone.
 - **Decide each review finding.**
-- **Switch the server on,** after the three PRs and #130 (D15).
+- **Switch the server on,** after the PRs of this work and #130 (D15). [The split](#the-split) says how PR D is read here.
 
 ## Not known yet
 
 - **Whether adding Tyler to the home screen from the development machine behaves as it will from the server.** The development machine has a private certificate, and Android may treat such a site differently when it is added to the home screen. Only the phones can show it, once step 12 has added the manifest. The answer decides whether step 15 can be done in full before the server is switched on.
-- **What the server does with a run when the phone drops the chat request.** Step 13 finds out.
+- **How Safari on an iPhone treats the on-screen keyboard.** Chrome on Android makes the page shorter, as the viewport tag asks, from version 108. Samsung Internet is built on the same engine, and whether it does the same is for the check on the Galaxy. Safari does not follow that tag. It moves the page so that the field in use shows, and whether that leaves the chat usable is for the first check on an iPhone. No code was written for Safari without a phone to try it on.
+- **Whether a phone leaves a chat request waiting for ever when it puts the page to sleep.** Step 13 acts when the request fails. A request that never ends would leave the screen at "Thinking...". Step 15 finds out, by locking the phone while Tyler answers. What the page does about such a request is for [#132](https://github.com/phanmi/tyler_agent/issues/132) (D16).
+- **Whether a browser sends a chat request a second time by itself when it comes through Caddy.** Chrome did so against a stand-in backend that broke a connection Chrome had used before. The [record of step 13](#2026-12-01-pr-b-steps-10-to-13) has the detail. [#132](https://github.com/phanmi/tyler_agent/issues/132) is for the backend to run such a message once, and it asks for this to be tried.
+- **What page width the Galaxy reports.** The layout was looked at for 360, 384 and 412 pixels.
 - **When an iPhone is checked, and which one.** D14 leaves the iPhone out of step 9 for now. Step 15 asks for an iPhone again.
 - **Whether signing in works in Safari on an iPhone.** The sign-in of PR A was run in Chromium on the development machine and in the Galaxy's two browsers, which are built on the same engine. It was run in no Safari.
 - **Whether Safari drops the cookie of a request that the page cancelled.** Signing out relies on it. It was tried in Chrome on the development machine only.
@@ -480,3 +510,153 @@ What was done for each finding:
   - The candidate and the issue's acceptance criteria are the agent's drafts. The maintainer has not confirmed them.
 - **On the PR,** the decision is a reply in the review's thread on `api.ts`. The description links #130 under the sign-out criterion. The criterion stays ticked, as the maintainer asked before #130 was opened. Nothing was said about the tick after that, so keeping it is the agent's reading.
 - **The PC check.** This entry's commit changes this document and nothing else, so the maintainer was not asked to make part 1 again. That part 1 stands as it was made after the fixes is the agent's reading. Part 2 runs again on the commit.
+
+### 2026-12-01 PR B: steps 10 to 13
+
+PR A was merged on 2026-11-30, and the maintainer asked for the coding of PR B to start. That is read as steps 10 to 13, the steps that are code. Step 14, the user docs, and step 15, the check on the phones, are still to do. The reading is the agent's.
+
+The branch `issue#123` was brought up to `main`, and PR B goes on from there.
+
+**Step 10: the phone layout**
+
+- **A page 700px wide or narrower takes one column,** with the navigation below the screen. The components and the document are the same as on a desktop window. Each style sheet rearranges its own part in a media rule.
+- **The chat screen** has the field and Send in one row, with the field two lines high. The hint about the keyboard's keys is hidden. The food calendar starts closed and takes the chat's place while it is open, with a **Back to chat** button. A message being typed is still there on the way back.
+- **Workouts and Settings** stack their cards. Fields have 16px text, because iOS Safari zooms the page for a smaller one. The small Delete buttons are larger.
+- **A fault of the stacked Workouts screen is fixed.** Below 900px the two cards shared the page's height, half each. The lower half of the calendar was out of sight, and the exercises ran out of their card. This was there before PR B, for a narrow desktop window too. Each card is now as tall as its content, and the page scrolls.
+- **Choices that the maintainer has not confirmed:**
+  - the width of 700px;
+  - the navigation as a bar at the bottom;
+  - the calendar in the chat's place, and not as a fourth entry in the navigation;
+  - pulling a list down no longer reloads the page (`overscroll-behavior`).
+- **Looked at in Chrome 158** on the development machine, headless, with the built page and a stand-in backend:
+  - at 375 by 667 for the smallest iPhone, at 360 by 780, 384 by 824 and 412 by 891 for the Galaxy, and at 375 by 330 for a page with the keyboard up;
+  - on eight views at each size: the chat, the calendar at its top and bottom, a confirmation, Workouts at top and bottom, Settings at top and bottom;
+  - a script measured each view: the page does not scroll sideways, nothing sticks out of the screen, every control is on the screen or can be scrolled to, and no field has text under 16px. All 40 passed, and the pictures were looked at;
+  - at 820 and 1200 wide the same script found the desktop layout as it was.
+- **Not done:** nothing was looked at on a phone. The page width that the Galaxy reports is not known, so three were tried.
+
+**Step 11: the keyboard and the window buttons**
+
+- **The viewport tag asks for a shorter page while the keyboard is up** (`interactive-widget=resizes-content`), so the chat field stays above it. The shell's height is the page's, where it was `100vh`: on a phone `100vh` is the page with the browser's bars hidden.
+- **The same tag has `viewport-fit=cover`,** and the navigation keeps clear of the system's bar with `env(safe-area-inset-bottom)`.
+- **The title bar shows its three window buttons in the desktop app only.** A page in a browser has the title alone, and the phone layout hides the bar.
+- **Not tried:** a desktop Chrome has no on-screen keyboard, so a shorter page stood in for it. Safari does not follow the tag, and [Not known yet](#not-known-yet) says what that leaves open.
+
+**Step 12: the home screen**
+
+- **`frontend/public/` has the manifest and the icons,** and `index.html` links them. The manifest makes Tyler a standalone, upright app, named "Tyler Agent" and "Tyler" for short.
+- **`caddy/site.caddy` changed in two ways.** Caddy sent the manifest with no `Content-Type`, so the file now names it. The manifest and the icons keep their names from build to build, so they are sent with `Cache-Control: no-cache`, like the page.
+- **The desktop package leaves `frontend/public/` out,** because the build has copied its files into `dist/` already.
+- **Choices that the maintainer has not confirmed:** the two names, the icon (a white T on the app's pink), and the app's background colour for the manifest's two colours.
+- **How the icons were made:** `icons/icon.svg` is the drawing. Chrome rendered it to the PNG files, and rendered the same drawing with square corners for the full-bleed ones.
+- **Checked** through this repository's `Caddyfile.development`, with Caddy 2.11.9 over HTTPS and a real Chrome: the manifest was read with no error, Chrome reported no reason against installing, and the security policy blocked nothing. Caddy's root certificate was installed nowhere, and the browser was told to accept the certificate.
+- **Not done:** Tyler was added to no phone's home screen. The orientation in the manifest is for Android, and the agent's understanding is that an iPhone ignores it.
+
+**Step 13: a chat that is cut off**
+
+- **What the server does with a run when the phone drops the request:** it finishes the run and saves it. The run does not belong to the request's thread, and nothing tells that thread that the client has gone. A read of the history that arrives meanwhile waits for the run, because chat and history share one queue. It waits for 30 seconds at most.
+- **How that was checked:** a new test, `runWhoseClientDroppedTheRequestFinishesAndAWaitingHistoryReadReturnsIt` in `AgentPersistenceIntegrationTest`. It runs the real application over HTTP with the real Python worker. The chat request goes out on a bare socket, the socket is closed while the run is held, and the history read is shown to wait and then to return the saved exchange. The food record is saved once.
+- **What the page does:**
+  - `sendMessage` reports a failed connection as `ConnectionLostError`, apart from a refusal by the backend and from a request that signing out cancelled.
+  - The chat shows no error. It reads the conversation and the day's food records from the server again as soon as the page is visible, and adds a line that the connection was lost.
+  - The composer stays closed until that read has succeeded. A failed read is tried again when the user comes back to the page, when the browser reports the network back, or on **Try again**. No timer tries it.
+- **Choices that the maintainer has not confirmed:**
+  - the desktop app does the same when its backend cannot be reached, where it showed `Error: Failed to fetch` before;
+  - the wording of the line and of the failed state;
+  - the Send button reads "Send" and not "Thinking..." while the composer is closed for this.
+- **Checked in Chrome 158** with a stand-in backend that saves the exchange and then breaks the connection, once before any answer and once in the middle of the answer's body. Both times the page showed the saved conversation and the line, with no error and the composer open again.
+- **Found on the way, and not part of this step:** when the stand-in broke a connection that Chrome had used before, Chrome sent the chat request again by itself, and the stand-in got the message three times. The page cannot see this. Against the real backend it would run the message more than once, and a meal could be recorded twice. It was seen over plain HTTP on `localhost` only. Whether it happens through Caddy is under [Not known yet](#not-known-yet). No issue is opened for it.
+- **Not covered:** a request that never ends is not noticed. Nothing was tried on a phone.
+
+**Tests and checks**
+
+- **The UI tests went from 121 to 139.** The new ones are in `tests/layout/TitleBar.test.tsx`, `tests/app/ChatCalendar.test.tsx`, `tests/app/ChatCutOff.test.tsx` and `tests/homeScreen.test.ts`, with more in `tests/api.test.ts` and `tests/food/FoodCalendar.test.tsx`.
+- **Each was shown to catch its bug.** 23 parts of the code and of the manifest were broken in turn, and a test failed each time. The first run found one break that no test caught: a failed reload that is not tried again when the user comes back. A test was added for it.
+- **The Java test** pins what the backend does already. No fix came with it, so there was nothing to take out.
+- **`npm run check` passed:** format, lint, types, 139 UI tests, 52 start-up tests, 3 version tests and the build.
+- **`mvn test` ended with `BUILD SUCCESS`:** 959 tests, no failure, no error, 5 skipped.
+- **Caddy 2.11.9** found the three files in `caddy/` valid and formatted.
+- **No Python changed,** so the Python checks were not run.
+- **The developer guide** has the phone layout, the home screen and the cut-off chat.
+- **Still to do:** steps 14 and 15, the PC check, and `/code-review`.
+
+### 2026-12-01 Before PR B: the review, and the PR is opened
+
+The maintainer asked for the work to be committed and pushed, and for a PR. Steps 14 and 15 and part 1 of the PC check are not done, so the PR is opened with them still to come, and it says so.
+
+- **One claim was corrected first.** The viewport comment, the developer guide and this document said that Chrome and Samsung Internet both follow `interactive-widget=resizes-content`. A lookup confirmed it for Chrome on Android from version 108, and that Safari does not follow it. For Samsung Internet nothing was found beyond its being built on Chrome's engine, so the three places now say that.
+- **Chrome sending a request again is known behaviour.** Chromium's developers say that Chrome retries a request, a POST too, on a connection it had used before that breaks before any answer. That fits what the check of step 13 saw.
+- **`npm run check` passed again** after the comment in `index.html` changed: 139 UI tests, 52 start-up tests, 3 version tests and the build.
+- **`/code-review` ran on the branch** and made nine findings. Each was checked against the code, and each can happen as described. The maintainer decides each, so none is fixed, and each is a comment on the PR with its options:
+  1. **A message that the server never got disappears after a cut-off.** The reload replaces the conversation with the server's, and the composer was emptied when the message was sent. So the text is gone, and the line says the connection was lost "while Tyler was answering". Before step 13 the message stayed on the screen with an error under it.
+  2. **A chat can run twice on the server** when the browser sends the request again by itself. The request carries nothing by which the backend could know a repeat. This was there before PR B.
+  3. **A browser without `AbortSignal.any` cannot load the provider settings.** `apiFetch` calls it whenever a caller passes a signal of its own, and the settings do. That is Safari before 17.4 and Chrome before 116. From PR A.
+  4. **The food calendar is not read again after an answer that recorded a meal.** Only the reload after a cut-off reads it again. This was there before PR B.
+  5. **A chat that signing out cancelled shows an error** when signing out then fails, and the error invites sending the message again, though the server finishes the run. From PR A.
+  6. **In the phone layout, an answer that arrives while the calendar is open stays out of sight** after "Back to chat". The chat is scrolled to its end while it is hidden, which does nothing, and not again when it shows.
+  7. **A page that becomes narrower than 700px while the calendar is open shows the calendar in the chat's place.** The choice is made once, when the page opens. The way back is the "Back to chat" button.
+  8. **The composer's placeholder still names `Ctrl + Enter` on a phone.** The phone layout hides the hint line for that reason, and the placeholder was left.
+  9. **Only the bottom of the screen is kept clear of the system's bars.** The comment in `index.html` speaks of all sides. A phone on its side gets the desktop layout under the notch. D7 leaves a phone on its side unsupported.
+- **The review also asked about the Workouts style sheet.** Step 10 changed how the Workouts cards stack below 900px. That is layout for #123, whose criteria name the Workouts screen. It is not part of the workout tooling of #126 to #129, where no agent writes code. The maintainer is told, so that the line is theirs to draw.
+
+### 2026-12-02 PR B: the nine findings are decided
+
+PR B is [#131](https://github.com/phanmi/tyler_agent/pull/131). Each finding is a comment on it, with its options.
+
+- **The PC check, part 2.** On the PR as it was opened, CI's "Windows packaged smoke" job passed. "Build and test" and "Backend container smoke" passed too.
+- **A second review.** An automated review of the PR as it was opened listed the nine findings again, with ratings of its own, and added one:
+  - **A chat request that never ends.** Step 13 acts when the request fails. A request that a phone leaves waiting keeps the screen at "Thinking...", with the composer closed, and nothing is read again. The record of step 13 has this as not covered, and [Not known yet](#not-known-yet) asks whether a phone does it.
+  - **What the review asks for:** the page acts when the user comes back, whatever became of the request, or it gives the request a time limit.
+  - **Checked against the code:** the finding holds. The reload starts only in the `catch` of `handleSend`. #123 ties the reload to the user coming back, and the code ties it to the request failing. That a supported phone leaves a request waiting was not shown, by the review or by the agent.
+  - **The options given:** A, cancel the request when the user comes back and read the conversation again, which also cuts a chat that was doing well. B, read the conversation beside the waiting request. C, find out on the Galaxy in step 15 first. D, leave it to #132, where an ID for each message lets the page ask the server about that one message. C was proposed.
+  - **The maintainer chose D (D16).** Nothing was changed for it in PR B, and #132 has the case.
+- **The decision on the nine.** The maintainer decided each of the nine findings as it was proposed.
+- **The Workouts style sheet.** The maintainer was told of the question above and gave no word on it.
+
+What was done for each finding:
+
+1. **A message that got no answer goes back into the composer.** After the reload, `App` looks at the end of the server's conversation. The backend saves a message together with its answer. So when the conversation does not end with the cut-off message and an answer, the text goes back into the composer, and the line under the conversation says that Tyler did not answer it. When it does, the line is the one from step 13.
+   - **How the text gets there:** the composer owns its draft, so `App` mounts a new composer that starts with the text. The composer is closed while the reload runs, so the draft that is replaced is empty.
+   - **The wording is the agent's.** The option said that Tyler "did not get" the message. The line says that Tyler "did not answer" it, because a message whose run failed on the server did arrive, and the page cannot tell the two apart.
+   - **Two limits:** a message sent twice in a row with the same words counts as answered. And the backend answers with an empty conversation when it cannot read the saved one, which the page would take for a message without an answer.
+2. **A chat that the browser sends twice** is [#132](https://github.com/phanmi/tyler_agent/issues/132), with a design first. Nothing changed for it in PR B.
+3. **A browser without `AbortSignal.any`** gets a controller of the request's own, which the caller's signal and signing out both abort. A browser that has `AbortSignal.any` uses it as before.
+4. **The food calendar reads its day again after each answer.**
+   - **Not part of the decision, and not done:** an answer that is an error from the backend. Its run may have recorded a meal before it failed.
+5. **A chat that signing out cancelled is treated as cut off.** `sendMessage` reports both as `ChatCutOffError`, which was named `ConnectionLostError`. A chat request has no signal of its own, so a cancelled one was cancelled by signing out. When signing out then fails, the page reads the conversation again.
+   - **The page's words are unchanged,** so it says "The connection was lost" in this case too.
+6. **In the phone layout the chat goes to its end when it comes back from the calendar.** Beside the chat, closing the calendar scrolls nothing, as before.
+7. **A page that becomes narrower than 700px with the calendar open: not fixed.** The way back is on the screen.
+8. **The placeholder is "Write a message..."** in both layouts. On a desktop window the hint line under the field still names the keys.
+9. **The page keeps clear of the top and the sides** with `env(safe-area-inset-*)`. The navigation keeps clear of the bottom, as before. The values are zero where the system draws nothing over the page.
+   - **The rule is on the page's root, where the option named the shell.** The token screen is outside the shell, and the root covers both. This is the agent's choice.
+
+- **Tests.** The UI tests went from 139 to 146. The new ones are in `tests/app/ChatCutOff.test.tsx`, `tests/app/ChatCalendar.test.tsx` and `tests/session/SessionGate.test.tsx`, and the test of a request with its own signal in `tests/api.test.ts` now runs with and without `AbortSignal.any`. The test for finding 5 goes through the real sign-out: a chat is under way, signing out fails, and the page shows the saved conversation and no error.
+- **Each was shown to catch its bug.** 19 parts of the fixes were broken in turn, and a test failed each time.
+- **Findings 8 and 9 have no test of their own.** One is a text and the other a style rule. They were looked at in a browser.
+- **Looked at in Chrome 158** on the development machine, headless, with the built page and a stand-in backend:
+  - at 375 by 667, with safe areas of 47 at the top, 34 at the bottom, and 11 and 13 at the sides, set through Chrome's DevTools protocol. The chat and the token screen began 47 below the top and stayed 11 and 13 inside the sides, and the navigation had 34 under its entries;
+  - with no safe areas, at that size and at 1200 by 800, the root had no padding and nothing had moved;
+  - the script of step 10 measured the 40 views again, and all passed.
+- **Not done:** nothing was looked at on a phone.
+- **Checks.** `npm run check` passed: format, lint, types, 146 UI tests, 52 start-up tests, 3 version tests and the build. No Java and no Python changed, so those checks were not run.
+- **The PC check.** `api.ts` and `App.tsx` changed, and the desktop app uses both. Part 1 has not been made for PR B yet, and is made on its last commit. Part 2 runs when the changes are on the PR. Part 3 is the `npm run check` above.
+
+### 2026-12-02 PR B: the second review, and PR D
+
+- **The PC check, part 2.** On the PR with the fixes for the nine findings, CI's "Windows packaged smoke" job passed. "Build and test" and "Backend container smoke" passed too. The run started about half an hour after the push, because GitHub's Actions had an outage.
+- **The automated review ran again on the fixes.** It found the fixes for findings 3, 4, 5, 6, 8 and 9 in place, named the request that never ends again, and added two findings. Both are in the fix for finding 1:
+  - **Finding 11: the text of the conversation cannot tell what became of a cut-off message.**
+    - A run can save a meal and then fail, and the backend then saves no exchange. The page gives the text back and says that Tyler did not answer, and sending it again records the meal twice. The backend's own tests pin such runs, in `AgentPersistenceIntegrationTest`. With the connection up, the backend's error warns to check the Calendar before sending again, and the page's line after a cut-off does not.
+    - The same words sent twice in a row, when the second message never arrived, count as answered, and the second message is lost.
+  - **Finding 12: a message that was given back shows in the message field again** after it was sent and the user came back to Chat from another screen. `App` keeps the text after the composer has taken it.
+- **Checked against the code:** both hold. The lost message of finding 11 and finding 12 were each run as a UI test, which was not kept. The double meal of finding 11 follows from the code and from the backend's tests, and was not run from end to end.
+- **What went wrong before:** the proposal for finding 1 said that giving the text back cannot record a meal twice. That is not so for a run that saved a meal and then failed. The record above names two limits of the fix, and not this one.
+- **The decision.** The maintainer found PR B good as it is, and asked for new issues. Finding 11 is [#133](https://github.com/phanmi/tyler_agent/issues/133) and finding 12 is [#134](https://github.com/phanmi/tyler_agent/issues/134). Nothing changed for them in PR B.
+- **PR D (D17).** Asked whether #132, #133 and #134 are done before the server is switched on, the maintainer said to target a new PR D for them.
+  - **[The split](#the-split) has PR D,** [Designs to approve first](#designs-to-approve-first) has what its design answers, and [the steps](#pr-d-one-chat-message-one-run) are 19 to 24.
+  - **The agent's reading:** PR D is a PR of this work, so the server is switched on after it. The place of PR D before or after PR C is not set. The steps of PR D and the questions for its design are the agent's draft from the three issues.
+- **The developer guide** names the two faults where it describes the cut-off chat, with their issues.
+- **The threads and the description.** Each of the twelve findings has a reply in its thread on the PR with what was decided and done, and the PR's description has the decisions.
+- **A third review,** of the commit with this entry, found one thing. The developer guide still said that the read makes the message's fate known, beside the two faults that show it does not. The guide now calls the comparison a guess and lists how it goes wrong. The comment in `cutOffOutcome.ts` says the same as the guide did, and was left as it is.
+- **Still to do in PR B:** steps 14 and 15, and part 1 of the PC check on its last commit.

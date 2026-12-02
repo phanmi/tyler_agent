@@ -47,8 +47,8 @@
   border-radius: var(--radius-md);
   padding: var(--space-3);
   font: inherit;
-  /* 16px, not a smaller token: iOS Safari zooms the page when a focused field's text is smaller. */
-  font-size: 16px;
+  /* Not a smaller size: this screen is the first one a phone shows (see tokens.css). */
+  font-size: var(--font-touch-field);
   color: var(--text);
   background: var(--surface);
   transition:
@@ -96,4 +96,12 @@
 
 .session-card button {
   align-self: flex-start;
+}
+
+/* ===== Phone layout (tokens.css says where the width comes from) ===== */
+@media (max-width: 700px) {
+  .session-card {
+    padding: var(--space-4);
+    border-radius: var(--radius-lg);
+  }
 }

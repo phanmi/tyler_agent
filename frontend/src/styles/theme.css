@@ -13,6 +13,13 @@ body,
   height: 100%;
 }
 
+/* The page reaches the screen's edges on a phone (viewport-fit=cover in index.html). The root
+   keeps every screen clear of what the phone draws over the top and the sides, and the values
+   are zero where it draws nothing. The bottom edge is the navigation's (layout.css). */
+#root {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+
 body {
   margin: 0;
   font-family: var(--font-sans);
@@ -500,4 +507,42 @@ button:disabled {
   background: #c33a3a;
   border-color: #c33a3a;
   color: #fff;
+}
+
+/* ===== Phone layout (tokens.css says where the width comes from) ===== */
+@media (max-width: 700px) {
+  /* Pulling a list down at its top must not reload the page, which a phone's browser does. */
+  html,
+  body {
+    overscroll-behavior-y: none;
+  }
+
+  textarea,
+  .userinfo-card input,
+  .userinfo-card select,
+  .userinfo-card textarea {
+    font-size: var(--font-touch-field);
+  }
+
+  /* Less padding and rounding, so the content has the width. */
+  .card {
+    padding: var(--space-3);
+    border-radius: var(--radius-lg);
+  }
+
+  .userinfo-card,
+  .calendar-card {
+    padding: var(--space-4);
+    border-radius: var(--radius-lg);
+  }
+
+  /* Large enough to hit with a thumb. */
+  .food-item__delete {
+    padding: var(--space-2) var(--space-3);
+    font-size: var(--font-sm);
+  }
+
+  .food-delete-day {
+    padding: var(--space-3) 0;
+  }
 }

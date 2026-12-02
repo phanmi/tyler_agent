@@ -2,11 +2,13 @@
    Title bar, sidebar, main content, settings, and collapsible panels.
    Component visuals are defined in theme.css and chat.css. */
 
-/* Application shell: title bar above the main body. */
+/* Application shell: title bar above the main body.
+   The height is the page's, not 100vh: on a phone 100vh is the page with the browser's bars
+   hidden, so the bottom of the shell would lie under them, and under the on-screen keyboard. */
 .app-shell {
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  height: 100%;
   width: 100%;
 }
 
@@ -179,6 +181,12 @@
   min-height: 0;
 }
 
+/* The way back from the calendar exists in the phone layout only; beside the chat, the
+   Calendar button in the chat's header closes the panel. */
+.calendar-panel__back {
+  display: none;
+}
+
 /* ===== Settings page ===== */
 .settings-page {
   flex: 1;
@@ -193,4 +201,66 @@
 .settings-page__title {
   margin: 0;
   font-size: var(--font-xl);
+}
+
+/* ===== Phone layout =====
+   One column, with the navigation below the screen. tokens.css says where the width comes from. */
+@media (max-width: 700px) {
+  /* A browser's page has no window to move or close, and every screen names itself. */
+  .titlebar--browser {
+    display: none;
+  }
+
+  /* The navigation comes first in the document and is shown last, under a thumb. */
+  .app-body {
+    flex-direction: column-reverse;
+  }
+
+  .sidebar {
+    width: 100%;
+    flex-direction: row;
+    gap: var(--space-1);
+    border-right: none;
+    border-top: 1px solid var(--border);
+    padding: var(--space-1) var(--space-2);
+    /* Stay clear of the bar that a phone draws over the bottom of the page. */
+    padding-bottom: max(var(--space-1), env(safe-area-inset-bottom));
+  }
+
+  .sidebar__label {
+    display: none;
+  }
+
+  .nav-item {
+    flex: 1;
+    width: auto;
+    min-height: var(--touch-target);
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: var(--space-1);
+    font-size: var(--font-xs);
+    text-align: center;
+  }
+
+  .app-main {
+    padding: var(--space-2);
+  }
+
+  /* One pane at a time: while the calendar is open it takes the chat's place. The chat stays
+     mounted, so a message being typed is still there on the way back. */
+  .chat-view--calendar-open .chat-pane {
+    display: none;
+  }
+
+  .calendar-panel {
+    width: auto;
+    flex: 1;
+    min-width: 0;
+    gap: var(--space-2);
+  }
+
+  .calendar-panel__back {
+    display: block;
+  }
 }

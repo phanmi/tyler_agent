@@ -20,8 +20,9 @@
   gap: var(--space-2);
 }
 
-/* Calendar sidebar toggle */
-.btn-calendar {
+/* Calendar sidebar toggle, and the way back from the calendar in the phone layout */
+.btn-calendar,
+.calendar-panel__back {
   align-self: auto;
   background: transparent;
   color: var(--muted);
@@ -31,7 +32,8 @@
   font-weight: 500;
 }
 
-.btn-calendar:hover:not(:disabled) {
+.btn-calendar:hover:not(:disabled),
+.calendar-panel__back:hover:not(:disabled) {
   background: var(--tint);
   color: var(--accent);
   border-color: var(--accent);
@@ -119,6 +121,29 @@
   padding: var(--space-1);
 }
 
+/* The conversation could not be loaded again after a cut-off chat. The text uses --text with a
+   --danger bar beside it, as on the token screen: --danger is below 4.5:1 as small text on white. */
+.chat-recovery {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding-left: var(--space-3);
+  border-left: 3px solid var(--danger);
+  font-size: var(--font-md);
+  line-height: 1.5;
+}
+
+.chat-recovery p {
+  margin: 0;
+}
+
+.chat-recovery button {
+  align-self: auto;
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--font-md);
+}
+
 /* ===== Composer ===== */
 .input-form {
   display: flex;
@@ -130,4 +155,63 @@
   margin: var(--space-3) 0 0;
   color: var(--muted);
   font-size: var(--font-xs);
+}
+
+/* ===== Phone layout (tokens.css says where the width comes from) ===== */
+@media (max-width: 700px) {
+  .chat-pane__header {
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
+  }
+
+  /* The two buttons go under each other when the title leaves them no room side by side. */
+  .chat-pane__actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .btn-calendar,
+  .btn-clear,
+  .calendar-panel__back {
+    padding: var(--space-2) var(--space-3);
+  }
+
+  /* The back button keeps to its text's width above the calendar. */
+  .calendar-panel__back {
+    align-self: flex-start;
+  }
+
+  .messages {
+    margin-bottom: var(--space-2);
+  }
+
+  .bubble__content {
+    max-width: 88%;
+  }
+
+  /* The field and Send share one row and the field is two lines high, so the messages keep
+     some room while the on-screen keyboard is up. */
+  .input-form {
+    flex-direction: row;
+    align-items: flex-end;
+    gap: var(--space-2);
+  }
+
+  .input-form textarea {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    height: calc(2 * 1.6em + 2 * var(--space-2) + 2px);
+    padding: var(--space-2) var(--space-3);
+    resize: none;
+  }
+
+  .input-form button {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  /* The hint names keys that a phone's keyboard does not have. */
+  .hint {
+    display: none;
+  }
 }

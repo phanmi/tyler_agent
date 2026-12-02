@@ -28,10 +28,15 @@ handle /api/* {
 handle {
 	root * {args[0]}
 
-	# The browser asks the server about the page on every open, so a new build is used at once.
-	# The page's script and style files have a new name in every build.
-	@page path / /index.html
-	header @page Cache-Control no-cache
+	# The browser asks the server about these files on every open, so a new build is used at
+	# once: the page, the manifest and the icons keep their names from build to build. The page's
+	# script and style files have a new name in every build.
+	@unversioned path / /index.html /manifest.webmanifest /icons/*
+	header @unversioned Cache-Control no-cache
+
+	# Caddy does not know the manifest's type from its file name, and would send none.
+	@manifest path /manifest.webmanifest
+	header @manifest Content-Type application/manifest+json
 
 	file_server
 }
