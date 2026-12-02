@@ -24,6 +24,7 @@ const SAVED: Message[] = [
   { id: 'saved-2', role: 'assistant', content: 'Recorded two eggs.' },
 ]
 const NOTICE = /The connection was lost while Tyler was answering/
+const UNANSWERED_NOTICE = /Tyler did not answer your message/
 const LOADING_AGAIN = /Loading the conversation again/
 
 const composer = () => screen.getByPlaceholderText<HTMLTextAreaElement>(/Write a message/)
@@ -75,7 +76,34 @@ it('loads the conversation and the day’s records again, and shows no error to 
   // Once at start-up and once more for the records that the finished run may have saved.
   expect(api.loadFoodByDate).toHaveBeenCalledTimes(2)
   expect(composer().disabled).toBe(false)
+  // Tyler answered the message, so it is not offered for sending again.
+  expect(composer().value).toBe('')
 })
+
+// The message never arrived, or its run failed: the server's conversation does not end with it.
+const OLDER: Message[] = [
+  { id: 'older-1', role: 'user', content: 'one apple' },
+  { id: 'older-2', role: 'assistant', content: 'Recorded one apple.' },
+]
+
+it.each([
+  ['an older exchange', OLDER],
+  ['nothing', []],
+])(
+  'gives a message back to the composer when the server’s conversation ends with %s, and says so',
+  async (_, saved) => {
+    vi.mocked(api.loadChatHistory).mockResolvedValueOnce(saved)
+
+    await openAppAndSend('two eggs')
+
+    expect(composer().value).toBe('two eggs')
+    expect(composer().disabled).toBe(false)
+    expect(screen.getByText(UNANSWERED_NOTICE)).toBeTruthy()
+    // The line does not claim that Tyler was answering.
+    expect(screen.queryByText(NOTICE)).toBeNull()
+    expect(screen.queryByText(/^Error:/)).toBeNull()
+  },
+)
 
 it('waits until the user is back on the page, and keeps the composer closed meanwhile', async () => {
   vi.mocked(api.loadChatHistory).mockResolvedValueOnce(SAVED)
