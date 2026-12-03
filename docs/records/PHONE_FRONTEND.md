@@ -73,7 +73,7 @@ Nothing else in `frontend/src` depends on Electron.
 
 ## The split
 
-The work is four PRs. A, B and C come in this order. D was added on 2026-12-02 (D17), and its place in the order is not set.
+The work is the four PRs A to D, and one more that has only the documents of step 14: PR B was merged before that step was done. A, B and C come in this order. D was added on 2026-12-02 (D17), and its place in the order is not set.
 
 - **A. Start in a browser and sign in.** It has the backend and frontend changes for signing in, and the Caddy setup for the development machine, so that the phones can be checked from this PR on.
 - **B. Phone layout.** It has the layout, the manifest and icons, and what the app does when a chat is cut off.
@@ -181,7 +181,7 @@ The PR's Verification section records the three results, and names the Windows v
 | 11 | Keep the on-screen keyboard from covering the chat input. Show no desktop window buttons in a browser. | |
 | 12 | Add the manifest, the icons and the tags an iPhone needs, so that Tyler has its own name and icon on the home screen and opens from there without the address bar. | |
 | 13 | Handle a chat that is cut off: when the user comes back, load the chat history and the day's records again. Find out what the server does with a run when the phone drops the request, and say it in the PR with how it was checked. | |
-| 14 | Write the user docs: which phones and browsers are supported, how to add Tyler to the home screen, how to sign in, and what to do when the token is replaced on the server. | |
+| 14 | Write the user docs: which phones and browsers are supported, how to add Tyler to the home screen, how to sign in, and what to do when the token is replaced on the server. This step came in a PR of its own, [#135](https://github.com/phanmi/tyler_agent/pull/135), after PR B was merged. | |
 | 15 | **Check on the phones:** the full manual check on the Galaxy S25 Ultra in both browsers and on an iPhone, and the size of the smallest supported iPhone. The PR names the phones, their system and browser versions, and the sizes (FE-09). | The check itself |
 | PC | **[The PC check](#the-pc-check), mandatory:** the desktop app still runs on a PC with this PR's changes. | |
 
@@ -191,7 +191,7 @@ The PR's Verification section records the three results, and names the Windows v
 |---|---|---|
 | 16 | Write the design for what a deploy ships. | Approval |
 | 17 | Make Caddy on the server serve the built files over HTTPS beside `/api`, with the same security headers as on the development machine: its Caddyfile imports the two shared files in `caddy/`. Start the backend container with the forwarded-headers setting of D13. The page files need no token, and every `/api` request still needs the token or the cookie. | |
-| 18 | Make a deploy ship the frontend and the backend together, so that a rollback restores both. Change the Terraform and bootstrap files to match, and update the deployment guide. | |
+| 18 | Make a deploy ship the frontend and the backend together, so that a rollback restores both. Change the Terraform and bootstrap files to match, and update the deployment guide. The [user guide](../guides/PHONE.md) then names this server beside the development machine. | |
 | PC | **[The PC check](#the-pc-check), mandatory:** the desktop app still runs on a PC with this PR's changes. | |
 
 ### PR D: one chat message, one run
@@ -203,7 +203,7 @@ These steps are the agent's draft from the three issues. The issues have the acc
 | 19 | Write the design for PR D. | Approval |
 | 20 | In the backend, run a chat message once however often its request arrives, and let the page ask what became of a message (#132). | |
 | 21 | In the page, send what the design asks for with each message. When the user comes back to a chat request that is still waiting, find out from the server what became of the message (#132). | |
-| 22 | After a cut-off chat, decide what became of the message from what the server says about that one message, and not from the text of the conversation (#133). | |
+| 22 | After a cut-off chat, decide what became of the message from what the server says about that one message, and not from the text of the conversation (#133). The developer guide and the [user guide](../guides/PHONE.md) then lose what they say about the guess. | |
 | 23 | Show a message that was given back in the message field once (#134). | |
 | 24 | Try through Caddy whether Chrome sends a chat request again when its connection breaks, and say in the PR what was seen (#132). | |
 | PC | **[The PC check](#the-pc-check), mandatory:** the desktop app still runs on a PC with this PR's changes. | |
@@ -268,6 +268,9 @@ These steps are the agent's draft from the three issues. The issues have the acc
 - **Whether Safari drops the cookie of a request that the page cancelled.** Signing out relies on it. It was tried in Chrome on the development machine only.
 - **Whether an iPhone accepts Caddy's certificate for an IP address.** Apple's requirements speak only of a name in the certificate. The Galaxy accepted it in step 9. If the iPhone does not, the phones need a name for the machine that they can turn into its address. The first check on an iPhone finds out.
 - **What the Galaxy calls the settings for a root certificate.** No page of Samsung's was found for it, so the [phone guide](../guides/PHONE_DEVELOPMENT.md) has Google's names. The guide gets the Galaxy's names when the maintainer gives them.
+- **What the browsers call the entries that add Tyler to the home screen.** The [user guide](../guides/PHONE.md) has the makers' names. Google's and Apple's are from their help pages. Samsung's is from a page for developers, because no help page of Samsung's was found for it, and the guide leaves the place of the entry open. Step 15 shows what the Galaxy's two browsers say.
+- **Whether Samsung Internet opens Tyler from the home screen without its address bar.** Tyler has a manifest and no service worker. Chrome's list of what a site needs to be installed names no service worker. Samsung's page for developers says that a site whose manifest asks for `standalone` opens without the address bar. Its pages do not say whether the browser wants a service worker as well. Step 15 shows it. Until then the user guide has a line for the case that it does not: add Tyler from Chrome instead. Step 15 replaces that line with what the Galaxy shows.
+- **Whether Tyler on the home screen is signed in when the browser is.** No page of Apple's or of WebKit's that was read says whether an iPhone's home-screen app shares Safari's cookies, and nothing was read on it for the Galaxy's browsers. So the user guide says that the home screen can ask for the token once more. Step 15 shows it for the Galaxy, and the first check on an iPhone for Safari.
 
 ## Not part of this work
 
@@ -660,3 +663,76 @@ What was done for each finding:
 - **The threads and the description.** Each of the twelve findings has a reply in its thread on the PR with what was decided and done, and the PR's description has the decisions.
 - **A third review,** of the commit with this entry, found one thing. The developer guide still said that the read makes the message's fate known, beside the two faults that show it does not. The guide now calls the comparison a guess and lists how it goes wrong. The comment in `cutOffOutcome.ts` says the same as the guide did, and was left as it is.
 - **Still to do in PR B:** steps 14 and 15, and part 1 of the PC check on its last commit.
+
+### 2026-12-02 Step 14: the user docs
+
+PR B was merged on 2026-12-02, and the maintainer asked for step 14 to start. CI's three jobs had passed on PR B's last commit, "Windows packaged smoke" among them. The branch `issue#123` was brought up to `main`. Step 14 changes documents only, and comes as a PR of its own.
+
+- **The user guide is new:** [Use Tyler on a phone](../guides/PHONE.md), in `docs/guides/`.
+  - It has the four things that #123 asks of the docs: the supported phones and browsers, adding Tyler to the home screen, signing in, and what to do when the token is replaced on the server.
+  - It also says how to sign out, how to remove Tyler from a phone, where the data is, what is in another place than in the desktop app, and what Tyler says when a chat is cut off.
+- **Other documents:**
+  - The README has a short section "On a phone" that leads to the guide, and "Your data" says where a phone's data is.
+  - The documentation index has a row for the guide.
+  - The developer guide and the guide for serving to a phone link to it.
+- **Where the wording comes from:**
+  - **Tyler's own screens:** the messages are quoted from the code, in `TokenScreen`, `SignOutCard`, `App` and `cutOffOutcome.ts`.
+  - **Chrome:** Google's help page "Use web apps", and Chrome's page for developers for what a shortcut does.
+  - **Safari:** Apple's page "Turn a website into an app in Safari on iPhone".
+  - **Samsung Internet:** a page of Samsung's for developers. No help page of Samsung's was found for adding a page to the home screen.
+- **Nothing was tried on a phone.** The steps for the three browsers are the makers', not the agent's own. [Not known yet](#not-known-yet) has three new entries for what only a phone can show.
+- **Choices that the maintainer has not confirmed:**
+  - a guide of its own, and not a longer README;
+  - the guide names the development machine as the server a phone can use, and no other. Step 18 adds the server;
+  - the guide tells the user about the two faults of the cut-off chat (#133) and about the other tab when signing out (#130), each with what to do meanwhile. These lines go when the two issues are done, and step 22 says so for #133;
+  - the iPhone is in the guide as a supported phone (D6), with Apple's steps. Nothing of it was tried on an iPhone (D14).
+- **Checks:** every relative link in the 42 markdown files was followed, 500 in all, and none is broken. No code changed, so no tests were run.
+- **Not reported to the agent:** whether step 15, and part 1 of the PC check on PR B's last commit, were made.
+
+### 2026-12-02 Step 14: the PR, and its reviews
+
+The maintainer asked for the docs to be committed and pushed, and for a PR. It is [#135](https://github.com/phanmi/tyler_agent/pull/135).
+
+- **Checks on the PR's first commit:** `npm run check` passed, and CI's three jobs passed.
+- **`/code-review` ran twice.**
+  - **The first run compared the branch with a local `main` that was behind.** So it read the code of PR B again, and not the documents. It made six findings in that merged code. They are in one comment on the PR, each with options and a proposal.
+  - **The second run read the documents.** It found the quoted messages the same as in the code, and made five findings, all nits. Each has a comment on its line with options and a proposal.
+  - **None of the eleven is decided.**
+- **The automated review of the PR added three findings:**
+  - **P1: the guide told the user to send a message again from the text of the conversation alone.**
+    - For a message with the same words as the one before it, the guide said to send it again when the conversation shows the words once.
+    - The conversation looks the same when the later message arrived, and the server saved a food from it and then failed. Sending it again then records the food twice.
+    - The maintainer passed this finding on. The guide now says that neither of Tyler's two lines is certain, and to look at the Calendar or at Workouts and to send again only what is missing there.
+  - **P2: "Nothing is lost" when the token is replaced.** It is finding 4 of the second run, and waits with it.
+  - **P3: the entry above says that no tests were run, and `npm run check` ran after it was written.** The maintainer answered "ignore" in its thread, so that entry stays as it is.
+- **What went wrong:** the first form of the guide gave advice for a case that [#133](https://github.com/phanmi/tyler_agent/issues/133) describes as one the text cannot settle. It is the second time that this work took the text of the conversation for more than it shows: the proposal for finding 1 of PR B did the same.
+
+### 2026-12-02 Step 14: a second review, and the findings are decided
+
+The fix for P1 was pushed, and CI's three jobs passed on it. The automated review read that commit.
+
+- **Its new P1: the Calendar and Workouts do not show everything that a message can save.**
+  - The chat can also write a text file in the workspace (`writeFile`). A message that added lines to a file and then failed leaves nothing on either screen. "Send again only what is missing there" would then add the lines twice.
+  - Checked against the list of operations in [AGENT_OPERATIONS.md](../architecture/AGENT_OPERATIONS.md): three of them write, for food, for a workout plan and for a file. The finding holds. It was not run.
+  - The review also found that the guide's first sentence on a lost connection still said that the server saves the answer, without the condition that the run succeeds.
+- **The review took its earlier P3 for settled** by the entry above.
+- **The maintainer decided: "all as proposed".** This is read as three things: fix the new P1, take option A for the five findings on the documents, and take the proposal for each of the six findings in merged code. The reading is the agent's.
+- **What the user guide says now:**
+  - **A lost connection.** Do not send the message again before looking at what it may have saved. The guide names the three kinds of things and where to look. For a file that is the chat itself: ask Tyler to show the file. Then: nothing of it is there, so send it again; a part is there, so ask only for what is missing; it cannot be told, so do not send it again.
+  - **Finding 1.** The token screen's table has a row for `Failed to sign in (HTTP 502)`.
+  - **Finding 2.** Tyler "is made to open" without the address bar. The steps for Samsung Internet say to add Tyler from Chrome if it opens with the address bar. Step 15 replaces that line with what the Galaxy shows.
+  - **Finding 3.** The label under the icon is Tyler, and the install dialog and the list of apps can say Tyler Agent.
+  - **Finding 4, and the review's P2.** Everything that the server has saved is kept. A message that was being typed is gone.
+- **Finding 4 differs from option A in one point, and the maintainer has not seen it.** Option A said that a message sent just as the token screen appeared "was not sent".
+  - That holds for a message that comes with the old token: the server refuses it.
+  - It does not hold for a message that Tyler was working on when the server was started with the new token. That one can have saved something.
+  - So the guide names both, and sends the reader to the section on a lost connection.
+- **Finding 5** is in [The split](#the-split) and in step 14's row above.
+- **The six findings in merged code:**
+  - **C1 and C5** are [#136](https://github.com/phanmi/tyler_agent/issues/136), to be fixed together in a small PR of their own. Its acceptance criteria are the agent's draft.
+  - **C4** is [#137](https://github.com/phanmi/tyler_agent/issues/137), with low priority. Its acceptance criteria are the agent's draft.
+  - **C3** is added to [#130](https://github.com/phanmi/tyler_agent/issues/130).
+  - **C6** is added to [#133](https://github.com/phanmi/tyler_agent/issues/133), with one more criterion, drafted by the agent. #133 also got a note that a workout plan and a file are affected as a meal is.
+  - **C2** was [#134](https://github.com/phanmi/tyler_agent/issues/134) already.
+- **What went wrong:** the fix for the first P1 named two screens for what a message can save, from memory. The list of operations has three writes. A list of what the chat can change is to be taken from that list.
+- **Checks:** every relative link in the 42 markdown files was followed, and none is broken. No code changed. Nothing was tried on a phone.

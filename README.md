@@ -2,7 +2,7 @@
 
 A personal desktop assistant for conversations, food tracking, and weekly workout plans.
 
-[Get started](#get-started) · [Using Tyler](#using-tyler) · [Developer guide](docs/guides/DEVELOPMENT.md)
+[Get started](#get-started) · [Using Tyler](#using-tyler) · [On a phone](docs/guides/PHONE.md) · [Developer guide](docs/guides/DEVELOPMENT.md)
 
 [0.2.1 release notes](docs/releases/0.2.1.md) — maintenance release introducing the Python agent layer and fixes for potential bugs and issues, with no new user-facing features.
 
@@ -85,11 +85,17 @@ Under **Model providers** you can:
 
 The defaults are lower-cost models that suit Tyler's everyday tasks. A model you saved that is no longer suggested, such as `gpt-5.6` or `deepseek-v4-pro`, stays saved and keeps working as a custom model ID. If the provider used for chat has no key, chat tells you which key is missing, for example "Claude API key is empty; chat is unavailable".
 
+### On a phone
+
+Tyler also runs in a phone's browser, and can be added to the home screen. The phone signs in to a Tyler server with that server's access token, and shows what the server has saved. [Use Tyler on a phone](docs/guides/PHONE.md) lists the supported phones and browsers. It says how to sign in, how to add Tyler to the home screen, and what to do when the token is replaced on the server.
+
 ## Your data
 
 Your profile, API keys, provider settings, recent chat history, food diary, and saved workouts are stored on your computer. Chat messages and any profile information or tool results used in a conversation are sent to the provider you chose for chat (OpenAI, Anthropic for Claude, or DeepSeek) to produce replies. Each provider bills your API account for that use under its own terms.
 
 Tyler can also read and write text files in its own workspace when requested through chat. See the developer guide for [storage locations and configuration](docs/guides/DEVELOPMENT.md#configuration-and-data-storage).
+
+On a phone, all of this is stored on the server that the phone signs in to, and the phone keeps only its sign-in. [Use Tyler on a phone](docs/guides/PHONE.md#your-data) says more.
 
 ---
 

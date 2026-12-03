@@ -12,6 +12,7 @@ How to set up, run and change the project. Start here.
 |---|---|
 | [Developer guide](guides/DEVELOPMENT.md) | Running from source, the architecture, the repository layout, the HTTP API, configuration, testing, release versions and troubleshooting. |
 | [Install prerequisites (Windows)](guides/SETUP.md) | Installing the tools the project needs, for a first Java or React project, and getting an API key. |
+| [Use Tyler on a phone](guides/PHONE.md) | For the person who holds the phone: the supported phones and browsers, signing in with the access token, adding Tyler to the home screen, and what to do when the token is replaced on the server. |
 | [Serve Tyler to a phone](guides/PHONE_DEVELOPMENT.md) | Serving the app from the development machine to a real phone over HTTPS, and installing and removing Caddy's root certificate on an iPhone and on an Android phone. |
 
 ## Standards

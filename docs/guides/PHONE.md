@@ -1,0 +1,201 @@
+# Use Tyler on a phone
+
+[Project README](../../README.md) | [Serve Tyler to a phone](PHONE_DEVELOPMENT.md) | [Documentation index](../README.md)
+
+Tyler runs in a phone's browser and can be put on the home screen, where it opens like an app. Nothing comes from an app store. The phone shows what a Tyler server has saved, so it needs a connection to that server whenever it is used.
+
+## Contents
+
+- [What you need](#what-you-need)
+- [Supported phones and browsers](#supported-phones-and-browsers)
+- [Open Tyler and sign in](#open-tyler-and-sign-in)
+- [Add Tyler to the home screen](#add-tyler-to-the-home-screen)
+- [What is different on a phone](#what-is-different-on-a-phone)
+- [When the connection is lost during a chat](#when-the-connection-is-lost-during-a-chat)
+- [Sign out](#sign-out)
+- [When the token is replaced on the server](#when-the-token-is-replaced-on-the-server)
+- [When Tyler asks for the token again](#when-tyler-asks-for-the-token-again)
+- [Remove Tyler from a phone](#remove-tyler-from-a-phone)
+- [Your data](#your-data)
+
+## What you need
+
+- **A supported phone and browser.** [Supported phones and browsers](#supported-phones-and-browsers) lists them.
+- **The address of a Tyler server.** It starts with `https://`.
+- **That server's access token.** It is 64 characters long: the digits 0 to 9 and the letters a to f. Whoever runs the server has it.
+
+The development machine can be that server, for phones on its own network. [Serve Tyler to a phone](PHONE_DEVELOPMENT.md) says how to start it, how to make the token, and what a phone needs before it trusts the machine's certificate.
+
+**Treat the token like a password.** Tyler has no accounts. Every phone that signs in with the token sees and changes the same conversation, food records, workouts and settings.
+
+## Supported phones and browsers
+
+| Phone | Browsers |
+|---|---|
+| Samsung Galaxy S25 Ultra | Chrome, Samsung Internet |
+| An iPhone that came out in the last five years | Safari |
+
+- **Upright only.** Tyler has no layout for a phone turned on its side.
+- **No tablets.** Tyler has no layout for them.
+- **The smallest screen** that the layout is made for is the one of the iPhone SE of 2022.
+- **The browser has to keep cookies** for Tyler's address, because a cookie is how the phone stays signed in. A private tab forgets the sign-in when it is closed.
+- **Other phones and browsers** may work. They are not checked.
+
+## Open Tyler and sign in
+
+1. Open the server's address in the phone's browser.
+2. Tyler asks for the access token. Paste it into **Access token** and tap **Sign in**. The field hides what you paste.
+3. Tyler opens on the chat.
+
+**If the browser warns about the server's certificate, stop.** Do not go on past the warning, and do not paste the token. The token is only safe on a connection that the phone trusts. For the development machine, [Serve Tyler to a phone](PHONE_DEVELOPMENT.md#when-it-does-not-work) lists what to check.
+
+**The phone stays signed in** as long as Tyler is used on it at least once in 90 days. Every use starts the 90 days again. The browser keeps the sign-in in a cookie that the scripts of a page cannot read, and Tyler keeps nothing else on the phone.
+
+What the token screen can say:
+
+| Message | What it means |
+|---|---|
+| `An access token is 64 characters: the digits 0 to 9 and the letters a to f. Check what you pasted.` | What you pasted is not a whole token, and Tyler did not send it. Copy the token again, all of it. |
+| `This is not the server's access token.` | The server refused the token. It belongs to another server, or the server's token [was replaced](#when-the-token-is-replaced-on-the-server). |
+| `Could not reach the server. Check the connection and try again.` | The phone has no connection to the server. |
+| `Failed to sign in (HTTP 502)`, or the same with another number | The server's address answered, but Tyler behind it is not running or is still starting. Wait a little and try again, or tell whoever runs the server. |
+| Nothing: right after **Sign in**, the token screen is back and empty | The browser did not keep the cookie. Allow cookies for Tyler's address in the browser's settings. |
+
+## Add Tyler to the home screen
+
+From the home screen, Tyler opens under its own name and icon, and it is made to open without the browser's address bar. The icon is a white T on pink, and the label under it is **Tyler**. The browser's install dialog and the phone's list of apps can say **Tyler Agent**.
+
+Each browser has its own way to put it there. The names below are the makers' own, and a browser's version can name them differently.
+
+**Tyler on the home screen can ask for the access token once more,** also when the browser was signed in before. Paste it again.
+
+### Chrome on the Galaxy
+
+Google describes these steps in [Use web apps](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid).
+
+1. Open Tyler in Chrome.
+2. Tap **More**, the three dots beside the address bar. Then tap **Install and create shortcut**, and then **Install**. Some versions of Chrome call the entry **Add to Home screen**.
+3. Follow the instructions on the screen.
+
+Choose **Install** and not **Create shortcut**. A shortcut opens Tyler in a browser tab.
+
+### Samsung Internet on the Galaxy
+
+1. Open Tyler in Samsung Internet.
+2. Open the browser's menu, and choose the entry that adds the page to the home screen. [Samsung's page for developers](https://samsunginternet.github.io/docs/progressive-web-apps) calls it **Add shortcut on Home screen**. Versions of the browser differ in the name and in where the entry is.
+3. Confirm.
+
+If Tyler then opens from the home screen with the browser's address bar, remove it from the home screen and add it from [Chrome](#chrome-on-the-galaxy) instead.
+
+### Safari on an iPhone
+
+Apple describes these steps in [Turn a website into an app in Safari on iPhone](https://support.apple.com/guide/iphone/iphea86e5236/ios).
+
+1. Open Tyler in Safari.
+2. Tap the **Share** button. Where Safari shows none, it is in the page's menu.
+3. Scroll down the list and tap **Add to Home Screen**.
+4. Turn on **Open as Web App**, if the screen has that switch.
+5. Tap **Add**.
+
+## What is different on a phone
+
+Tyler has the same screens as the desktop app, and the [README](../../README.md#using-tyler) says what each one does. Three things are in another place:
+
+- **Chat, Workouts and Settings** are in a bar at the bottom of the screen.
+- **The food calendar** takes the chat's place. **Calendar**, at the top of the chat, opens it, and **Back to chat** closes it. A message that you were typing is still there afterwards.
+- **Send** sends a message. The Enter key of the on-screen keyboard starts a new line.
+
+## When the connection is lost during a chat
+
+A phone loses its connection when it goes to sleep or changes networks. The server goes on with a message that it has received. When that work succeeds, it saves the answer. So Tyler does not ask you to send the message again. It loads the conversation and the day's food records from the server, and says what it found:
+
+| Tyler says | What to do |
+|---|---|
+| `The connection was lost. Loading the conversation again...` | Wait. The message field stays closed until the conversation is loaded. |
+| `The connection was lost while Tyler was answering. The conversation above is what the server has saved.` | Nothing, as a rule: the answer is in the conversation. If you had sent the same words twice in a row, read on below this table. |
+| `The connection was lost, and Tyler did not answer your message. It is back in the message field.` | Your message is in the message field again. Do not send it yet. Read on below this table first: the server may have saved something from it already. |
+| `The connection was lost, and the conversation could not be loaded again.` | Tap **Try again**. Tyler also tries when you come back to it, and when the phone has its connection back. While the server is still working on a long answer, loading fails, so wait a little before the next try. |
+
+Tyler chooses between the second line and the third by comparing your words with the last message that the server has saved. It cannot see what the server did with your message. So neither line says for certain what became of it:
+
+- **After "Tyler did not answer your message",** the server may still have saved something. It can save a food, a workout plan or a file, and then fail before it saves the answer.
+- **After "The conversation above is what the server has saved",** the answer above can belong to an earlier message, if you had sent the same words twice in a row. The later message may never have arrived. Or it arrived, and the server saved something from it and then failed. The conversation looks the same in both cases.
+
+So the conversation does not tell you what the message did. **Do not send the message again before you have looked at what it may have saved.** Sent again, a message does a second time what is done already: it records a food twice, or adds the same lines to a file twice.
+
+A message can save three kinds of things, and each has its own place to look:
+
+- **Food records:** the **Calendar**.
+- **A workout plan:** **Workouts**.
+- **A text file in Tyler's workspace:** no screen shows it. Ask Tyler in the chat to show you what the file holds.
+
+Look in every place that your message could have changed:
+
+- **Nothing of it is there:** send the message again.
+- **A part of it is there:** write a new message that asks only for what is missing.
+- **You cannot tell:** do not send it again.
+
+If a food record is there twice, delete one.
+
+[#133](https://github.com/phanmi/tyler_agent/issues/133) is for letting Tyler ask the server what became of a message.
+
+Closing Tyler and opening it again shows the conversation as the server has saved it.
+
+## Sign out
+
+1. Open **Settings**.
+2. Under **This browser**, tap **Sign out**.
+
+Tyler shows the token screen again. Three things to know:
+
+- **Signing out covers one place.** Other phones stay signed in. If one phone asked for the token both in the browser and on the home screen, sign out in both.
+- **Close Tyler's other tabs first.** A tab that is still waiting for an answer can sign the phone in again when the answer arrives. [#130](https://github.com/phanmi/tyler_agent/issues/130) is for closing this gap.
+- **Signing out needs the server.** Without a connection Tyler says `Could not sign out, so this browser is still signed in. Check the connection and try again.`
+
+## When the token is replaced on the server
+
+Replacing the token signs every phone out at once. It is the only way to do that. It is what to do when a signed-in phone is lost, or when someone else has seen the token.
+
+**What you see:** the next time Tyler asks the server for something, it shows the token screen, with no message.
+
+**What to do:**
+
+1. Get the new token from whoever runs the server.
+2. Paste it into the token screen and tap **Sign in**.
+3. Do the same on every other phone. Where a phone asked for the token both in the browser and on the home screen, it asks in both again.
+
+The old token no longer works. Pasting it gets `This is not the server's access token.`
+
+**Everything that the server has saved is kept.** The conversation, the food records, the workouts and the settings are on the server, and they do not depend on the token.
+
+**What was only on the phone is not kept.** The token screen takes Tyler's place, so a message that you were typing is gone. Write it again after signing in.
+
+**A message that you sent just before the token screen appeared** can be missing from the conversation afterwards. The server refuses a message that comes with the old token, and does nothing with it. A message that Tyler was still working on when the server was started with the new token is another matter: it can have saved something first. So before you write such a message again, look at what it was to save, as [after a lost connection](#when-the-connection-is-lost-during-a-chat).
+
+**If you run the server:** on the development machine, make a new token and start with it. [Serve Tyler to a phone](PHONE_DEVELOPMENT.md#make-the-access-token-once) has the command.
+
+## When Tyler asks for the token again
+
+Tyler shows the token screen whenever the server does not accept what the phone holds. Paste the token again. The usual reasons:
+
+- **The token was replaced** on the server. The old one is refused.
+- **Tyler was not used on the phone for 90 days.**
+- **The browser dropped its cookies.** Clearing the browser's data does that, and so does closing a private tab.
+- **The address is another one.** A sign-in belongs to one address.
+- **Tyler was opened from the home screen for the first time.**
+
+## Remove Tyler from a phone
+
+1. [Sign out](#sign-out), so that the phone holds nothing that the server accepts.
+2. Remove Tyler from the home screen as you remove any app.
+3. If the phone trusts the development machine's root certificate, remove that too. [Serve Tyler to a phone](PHONE_DEVELOPMENT.md#when-the-check-is-over) says how.
+
+## Your data
+
+Everything is on the server: the conversation, the food records, the workouts, the profile, the provider settings and the API keys. The phone keeps its sign-in and nothing else.
+
+The cookie of the sign-in holds the access token. So a phone that is signed in and unlocked can use Tyler. [Replace the token](#when-the-token-is-replaced-on-the-server) when such a phone is lost.
+
+The server sends chat messages to the model provider that is chosen in Settings, as the [README](../../README.md#your-data) says for the desktop app.
+
+The desktop app works on the data of its own computer. A phone does not show that data, unless that computer is the server that the phone signs in to.
