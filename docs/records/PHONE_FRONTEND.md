@@ -688,3 +688,21 @@ PR B was merged on 2026-12-02, and the maintainer asked for step 14 to start. CI
   - the iPhone is in the guide as a supported phone (D6), with Apple's steps. Nothing of it was tried on an iPhone (D14).
 - **Checks:** every relative link in the 42 markdown files was followed, 500 in all, and none is broken. No code changed, so no tests were run.
 - **Not reported to the agent:** whether step 15, and part 1 of the PC check on PR B's last commit, were made.
+
+### 2026-12-02 Step 14: the PR, and its reviews
+
+The maintainer asked for the docs to be committed and pushed, and for a PR. It is [#135](https://github.com/phanmi/tyler_agent/pull/135).
+
+- **Checks on the PR's first commit:** `npm run check` passed, and CI's three jobs passed.
+- **`/code-review` ran twice.**
+  - **The first run compared the branch with a local `main` that was behind.** So it read the code of PR B again, and not the documents. It made six findings in that merged code. They are in one comment on the PR, each with options and a proposal.
+  - **The second run read the documents.** It found the quoted messages the same as in the code, and made five findings, all nits. Each has a comment on its line with options and a proposal.
+  - **None of the eleven is decided.**
+- **The automated review of the PR added three findings:**
+  - **P1: the guide told the user to send a message again from the text of the conversation alone.**
+    - For a message with the same words as the one before it, the guide said to send it again when the conversation shows the words once.
+    - The conversation looks the same when the later message arrived, and the server saved a food from it and then failed. Sending it again then records the food twice.
+    - The maintainer passed this finding on. The guide now says that neither of Tyler's two lines is certain, and to look at the Calendar or at Workouts and to send again only what is missing there.
+  - **P2: "Nothing is lost" when the token is replaced.** It is finding 4 of the second run, and waits with it.
+  - **P3: the entry above says that no tests were run, and `npm run check` ran after it was written.** The maintainer answered "ignore" in its thread, so that entry stays as it is.
+- **What went wrong:** the first form of the guide gave advice for a case that [#133](https://github.com/phanmi/tyler_agent/issues/133) describes as one the text cannot settle. It is the second time that this work took the text of the conversation for more than it shows: the proposal for finding 1 of PR B did the same.

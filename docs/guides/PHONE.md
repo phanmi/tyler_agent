@@ -109,14 +109,18 @@ A phone loses its connection when it goes to sleep or changes networks. The serv
 | Tyler says | What to do |
 |---|---|
 | `The connection was lost. Loading the conversation again...` | Wait. The message field stays closed until the conversation is loaded. |
-| `The connection was lost while Tyler was answering. The conversation above is what the server has saved.` | Nothing. The answer is in the conversation. |
-| `The connection was lost, and Tyler did not answer your message. It is back in the message field.` | Send the message again when you are ready. If it records food, look at the **Calendar** first. |
+| `The connection was lost while Tyler was answering. The conversation above is what the server has saved.` | Nothing, as a rule: the answer is in the conversation. If you had sent the same words twice in a row, read on below this table. |
+| `The connection was lost, and Tyler did not answer your message. It is back in the message field.` | Your message is in the message field again. Before you send it, read on below this table: the server may have saved something from it already. |
 | `The connection was lost, and the conversation could not be loaded again.` | Tap **Try again**. Tyler also tries when you come back to it, and when the phone has its connection back. While the server is still working on a long answer, loading fails, so wait a little before the next try. |
 
-Tyler tells the second line from the third by the words of the last message that the server has saved. That is a guess, and it can be wrong in two ways:
+Tyler chooses between the second line and the third by comparing your words with the last message that the server has saved. It cannot see what the server did with your message. So neither line says for certain what became of it:
 
-- **A food can be saved already** when Tyler says that it did not answer. The server can save a food and then fail before it saves the answer. Sending the message again saves the food a second time. So look at the **Calendar** first, and delete a record that is there twice.
-- **A message can be missing** when Tyler says that it answered. This happens when you send the same words twice in a row and the second message never arrives. If the conversation shows your words once, send them again.
+- **After "Tyler did not answer your message",** the server may still have saved something. It can save a food and then fail before it saves the answer.
+- **After "The conversation above is what the server has saved",** the answer above can belong to an earlier message, if you had sent the same words twice in a row. The later message may never have arrived. Or it arrived, and the server saved a food from it and then failed. The conversation looks the same in both cases.
+
+So the conversation alone does not tell you whether to send a message again. Look at what the message was to save: the **Calendar** for food, and **Workouts** for a workout plan. Send again only what is missing there. Sending the whole message again saves a second time what is there already. If a record is there twice, delete one.
+
+[#133](https://github.com/phanmi/tyler_agent/issues/133) is for letting Tyler ask the server what became of a message.
 
 Closing Tyler and opening it again shows the conversation as the server has saved it.
 
