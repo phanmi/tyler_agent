@@ -58,11 +58,12 @@ What the token screen can say:
 | `An access token is 64 characters: the digits 0 to 9 and the letters a to f. Check what you pasted.` | What you pasted is not a whole token, and Tyler did not send it. Copy the token again, all of it. |
 | `This is not the server's access token.` | The server refused the token. It belongs to another server, or the server's token [was replaced](#when-the-token-is-replaced-on-the-server). |
 | `Could not reach the server. Check the connection and try again.` | The phone has no connection to the server. |
+| `Failed to sign in (HTTP 502)`, or the same with another number | The server's address answered, but Tyler behind it is not running or is still starting. Wait a little and try again, or tell whoever runs the server. |
 | Nothing: right after **Sign in**, the token screen is back and empty | The browser did not keep the cookie. Allow cookies for Tyler's address in the browser's settings. |
 
 ## Add Tyler to the home screen
 
-From the home screen, Tyler opens under its own name and icon, without the browser's address bar. The icon is a white T on pink, and its name is **Tyler**.
+From the home screen, Tyler opens under its own name and icon, and it is made to open without the browser's address bar. The icon is a white T on pink, and the label under it is **Tyler**. The browser's install dialog and the phone's list of apps can say **Tyler Agent**.
 
 Each browser has its own way to put it there. The names below are the makers' own, and a browser's version can name them differently.
 
@@ -84,6 +85,8 @@ Choose **Install** and not **Create shortcut**. A shortcut opens Tyler in a brow
 2. Open the browser's menu, and choose the entry that adds the page to the home screen. [Samsung's page for developers](https://samsunginternet.github.io/docs/progressive-web-apps) calls it **Add shortcut on Home screen**. Versions of the browser differ in the name and in where the entry is.
 3. Confirm.
 
+If Tyler then opens from the home screen with the browser's address bar, remove it from the home screen and add it from [Chrome](#chrome-on-the-galaxy) instead.
+
 ### Safari on an iPhone
 
 Apple describes these steps in [Turn a website into an app in Safari on iPhone](https://support.apple.com/guide/iphone/iphea86e5236/ios).
@@ -104,21 +107,35 @@ Tyler has the same screens as the desktop app, and the [README](../../README.md#
 
 ## When the connection is lost during a chat
 
-A phone loses its connection when it goes to sleep or changes networks. The server goes on with a message that it has received, and saves the answer. So Tyler does not ask you to send the message again. It loads the conversation and the day's food records from the server, and says what it found:
+A phone loses its connection when it goes to sleep or changes networks. The server goes on with a message that it has received. When that work succeeds, it saves the answer. So Tyler does not ask you to send the message again. It loads the conversation and the day's food records from the server, and says what it found:
 
 | Tyler says | What to do |
 |---|---|
 | `The connection was lost. Loading the conversation again...` | Wait. The message field stays closed until the conversation is loaded. |
 | `The connection was lost while Tyler was answering. The conversation above is what the server has saved.` | Nothing, as a rule: the answer is in the conversation. If you had sent the same words twice in a row, read on below this table. |
-| `The connection was lost, and Tyler did not answer your message. It is back in the message field.` | Your message is in the message field again. Before you send it, read on below this table: the server may have saved something from it already. |
+| `The connection was lost, and Tyler did not answer your message. It is back in the message field.` | Your message is in the message field again. Do not send it yet. Read on below this table first: the server may have saved something from it already. |
 | `The connection was lost, and the conversation could not be loaded again.` | Tap **Try again**. Tyler also tries when you come back to it, and when the phone has its connection back. While the server is still working on a long answer, loading fails, so wait a little before the next try. |
 
 Tyler chooses between the second line and the third by comparing your words with the last message that the server has saved. It cannot see what the server did with your message. So neither line says for certain what became of it:
 
-- **After "Tyler did not answer your message",** the server may still have saved something. It can save a food and then fail before it saves the answer.
-- **After "The conversation above is what the server has saved",** the answer above can belong to an earlier message, if you had sent the same words twice in a row. The later message may never have arrived. Or it arrived, and the server saved a food from it and then failed. The conversation looks the same in both cases.
+- **After "Tyler did not answer your message",** the server may still have saved something. It can save a food, a workout plan or a file, and then fail before it saves the answer.
+- **After "The conversation above is what the server has saved",** the answer above can belong to an earlier message, if you had sent the same words twice in a row. The later message may never have arrived. Or it arrived, and the server saved something from it and then failed. The conversation looks the same in both cases.
 
-So the conversation alone does not tell you whether to send a message again. Look at what the message was to save: the **Calendar** for food, and **Workouts** for a workout plan. Send again only what is missing there. Sending the whole message again saves a second time what is there already. If a record is there twice, delete one.
+So the conversation does not tell you what the message did. **Do not send the message again before you have looked at what it may have saved.** Sent again, a message does a second time what is done already: it records a food twice, or adds the same lines to a file twice.
+
+A message can save three kinds of things, and each has its own place to look:
+
+- **Food records:** the **Calendar**.
+- **A workout plan:** **Workouts**.
+- **A text file in Tyler's workspace:** no screen shows it. Ask Tyler in the chat to show you what the file holds.
+
+Look in every place that your message could have changed:
+
+- **Nothing of it is there:** send the message again.
+- **A part of it is there:** write a new message that asks only for what is missing.
+- **You cannot tell:** do not send it again.
+
+If a food record is there twice, delete one.
 
 [#133](https://github.com/phanmi/tyler_agent/issues/133) is for letting Tyler ask the server what became of a message.
 
@@ -149,7 +166,11 @@ Replacing the token signs every phone out at once. It is the only way to do that
 
 The old token no longer works. Pasting it gets `This is not the server's access token.`
 
-Nothing is lost. The conversation, the food records, the workouts and the settings are on the server, and they do not depend on the token.
+**Everything that the server has saved is kept.** The conversation, the food records, the workouts and the settings are on the server, and they do not depend on the token.
+
+**What was only on the phone is not kept.** The token screen takes Tyler's place, so a message that you were typing is gone. Write it again after signing in.
+
+**A message that you sent just before the token screen appeared** can be missing from the conversation afterwards. The server refuses a message that comes with the old token, and does nothing with it. A message that Tyler was still working on when the server was started with the new token is another matter: it can have saved something first. So before you write such a message again, look at what it was to save, as [after a lost connection](#when-the-connection-is-lost-during-a-chat).
 
 **If you run the server:** on the development machine, make a new token and start with it. [Serve Tyler to a phone](PHONE_DEVELOPMENT.md#make-the-access-token-once) has the command.
 
