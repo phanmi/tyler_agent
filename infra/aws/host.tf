@@ -16,6 +16,7 @@ locals {
   backend_port = 8080
 
   # A Windows checkout can have CRLF line endings, which bash on the host cannot run.
+  # The script that starts Caddy is a file of its own, so that the deployment tests run it too.
   bootstrap_script = replace(templatefile("${path.module}/bootstrap.sh.tftpl", {
     api_hostname           = local.api_hostname
     backend_container_name = local.backend_container_name
@@ -27,6 +28,7 @@ locals {
     docker_network         = local.docker_network
     log_group_name         = aws_cloudwatch_log_group.containers.name
     region                 = var.region
+    start_proxy_script     = file("${path.module}/../../deploy/start-proxy-on-host.sh")
   }), "\r\n", "\n")
 }
 

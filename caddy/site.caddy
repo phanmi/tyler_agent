@@ -15,6 +15,8 @@ header {
 }
 
 handle /api/* {
+	# No timeout is set for the backend's answer, and Caddy has none by default: a chat can take
+	# several minutes.
 	reverse_proxy {args[1]} {
 		# The backend takes the page's scheme, host and port from the forwarded headers
 		# (server.forward-headers-strategy=native). Without them it takes the page's own writes

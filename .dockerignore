@@ -5,7 +5,12 @@
 !src
 !contracts
 !agent-python
+!frontend
+!caddy
 
+frontend/node_modules
+frontend/dist
+frontend/out
 agent-python/.venv
 agent-python/.pytest_cache
 agent-python/.mypy_cache

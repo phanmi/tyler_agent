@@ -1,12 +1,18 @@
 #!/usr/bin/env bash
 # Runs deploy-on-host.sh against real Docker and a local registry, replacing only the AWS CLI and
-# the CloudWatch log options. Checks that a deployment refuses an unmounted data volume, that a
-# first deployment becomes healthy, and that an image that cannot start is rolled back.
+# the CloudWatch log options. Caddy runs as the host's first boot starts it. Checks that a
+# deployment refuses an unmounted data volume and a host without a web folder, that a first
+# deployment becomes healthy and serves the page, that the next one replaces the page, and that
+# an image is rolled back, with the previous page, when its backend cannot start or Caddy does
+# not load its configuration.
 #
-# Run as root on a disposable machine, because it mounts over /var/lib/tyler.
+# Run as root on a disposable machine, because it mounts over /var/lib/tyler and /opt/tyler.
 #
 # Usage: test-deploy-on-host.sh <image>
 set -euo pipefail
+
+# shellcheck source=deploy/proxy-test-support.sh
+source "$(dirname "${BASH_SOURCE[0]}")/proxy-test-support.sh"
 
 readonly SOURCE_IMAGE="${1:?Usage: test-deploy-on-host.sh <image>}"
 DEPLOY_SCRIPT="$(dirname "${BASH_SOURCE[0]}")/deploy-on-host.sh"
@@ -15,7 +21,7 @@ readonly REGISTRY_IMAGE="registry:3.0.0"
 readonly REGISTRY_CONTAINER="tyler-deploy-test-registry"
 readonly REGISTRY="localhost:5000"
 readonly REGISTRY_READY_SECONDS=30
-readonly BROKEN_IMAGE="tyler-deploy-test-broken"
+readonly VARIANT_IMAGE_PREFIX="tyler-deploy-test"
 readonly AWS_REGION="us-east-2"
 readonly TIME_ZONE="UTC"
 readonly REQUEST_TIMEOUT_SECONDS=10
@@ -23,25 +29,37 @@ readonly LOG_TAIL_LINES=60
 
 # These match deploy-on-host.sh.
 readonly CONTAINER="tyler-backend"
+readonly PROXY_CONTAINER="caddy"
 readonly NETWORK="tyler"
 readonly DATA_MOUNT="/var/lib/tyler"
+readonly WEB_ROOT="/opt/tyler"
 readonly BACKEND_UID=10001
+readonly BACKEND_PORT=8080
 readonly TOKEN_HEADER="X-Tyler-Token"
-readonly HEALTH_URL="http://127.0.0.1:8080/api/llm/settings"
+readonly HEALTH_URL="http://127.0.0.1:${BACKEND_PORT}/api/llm/settings"
+
+# These match the Dockerfile: where the image keeps the page and Caddy's configuration.
+readonly IMAGE_PAGE_DIR="/app/web/frontend"
+readonly IMAGE_CADDYFILE="/app/web/caddy/Caddyfile.server"
+# A file that one of the test's images has in its page, and the others do not. It tells whose
+# web folder Caddy serves.
+readonly MARKER="deploy-test-marker"
 
 WORK_DIR="$(mktemp --directory)"
 readonly WORK_DIR
 readonly FAKE_BIN="${WORK_DIR}/bin"
 readonly VOLUME_DIR="${WORK_DIR}/volume"
+readonly WEB_ROOT_DIR="${WORK_DIR}/web-root"
 REMOVED_CONTAINER_LOGS="${WORK_DIR}/removed-container.log"
 TEST_ACCESS_TOKEN="$(openssl rand -hex 32)"
 REAL_DOCKER="$(command -v docker)"
 export REMOVED_CONTAINER_LOGS TEST_ACCESS_TOKEN REAL_DOCKER CONTAINER LOG_TAIL_LINES
 
 cleanup() {
-    docker rm --force "$CONTAINER" "$REGISTRY_CONTAINER" >/dev/null 2>&1 || true
+    docker rm --force "$CONTAINER" "$PROXY_CONTAINER" "$REGISTRY_CONTAINER" >/dev/null 2>&1 || true
     docker network rm "$NETWORK" >/dev/null 2>&1 || true
     umount "$DATA_MOUNT" 2>/dev/null || true
+    umount "$WEB_ROOT" 2>/dev/null || true
     rm -rf "$WORK_DIR"
 }
 trap cleanup EXIT
@@ -49,6 +67,7 @@ trap cleanup EXIT
 fail() {
     echo "FAILED: $1" >&2
     cat "$REMOVED_CONTAINER_LOGS" >&2 2>/dev/null || true
+    docker logs --tail "$LOG_TAIL_LINES" "$PROXY_CONTAINER" >&2 2>/dev/null || true
     exit 1
 }
 
@@ -104,10 +123,27 @@ publish_image() {
         | grep --max-count=1 "^${REGISTRY}/"
 }
 
+# Builds an image that differs from the source image by the given Dockerfile lines, pushes it,
+# and prints the reference a deployment uses. Usage: publish_variant <name> <Dockerfile lines>
+publish_variant() {
+    local image="${VARIANT_IMAGE_PREFIX}-$1"
+    printf 'FROM %s\n%s\n' "$SOURCE_IMAGE" "$2" | docker build --quiet --tag "$image" - >/dev/null
+    publish_image "$image" "$1"
+}
+
 mount_data_volume() {
     mkdir -p "$DATA_MOUNT" "$VOLUME_DIR"
     mount --bind "$VOLUME_DIR" "$DATA_MOUNT"
     install -d -o "$BACKEND_UID" -g "$BACKEND_UID" -m 700 "${DATA_MOUNT}/backend"
+}
+
+# What the host's first boot does for Caddy, without the options that need AWS. Caddy answers
+# 503 until the first deployment.
+start_proxy() {
+    mkdir -p "$WEB_ROOT" "$WEB_ROOT_DIR"
+    mount --bind "$WEB_ROOT_DIR" "$WEB_ROOT"
+    start_test_proxy "$PROXY_CONTAINER" "$WEB_ROOT" "$NETWORK" "${CONTAINER}:${BACKEND_PORT}"
+    wait_for_proxy 503 /
 }
 
 check_backend_runs() {
@@ -119,20 +155,33 @@ check_backend_runs() {
     [[ "$status" == "200" ]] || fail "the backend answered HTTP ${status}"
 }
 
-check_refuses_unmounted_volume() {
+# Usage: check_serves_page <status of the marker file: 200 with the marked image's page, or 404>
+check_serves_page() {
+    local status
+    status="$(proxy_status "${PROXY_URL}/")"
+    [[ "$status" == "200" ]] || fail "Caddy answered HTTP ${status} for the page"
+    status="$(proxy_status "${PROXY_URL}/${MARKER}")"
+    [[ "$status" == "$1" ]] || fail "Caddy serves another image's page: HTTP ${status} for the marker file, and not ${1}"
+    [[ "$(ls "$WEB_ROOT")" == "web" ]] || fail "the deployment left more than the web folder in ${WEB_ROOT}"
+}
+
+# Usage: check_refuses_to_deploy <image> <what the host lacks>
+check_refuses_to_deploy() {
     if deploy "$1"; then
-        fail "deployed without the data volume mounted"
+        fail "deployed without $2"
     fi
     if docker container inspect "$CONTAINER" >/dev/null 2>&1; then
-        fail "started a container without the data volume mounted"
+        fail "started a container without $2"
     fi
 }
 
+# Usage: check_rolls_back <image that must fail> <what is wrong with it> <image that ran before>
 check_rolls_back() {
     if deploy "$1"; then
-        fail "an image that cannot start was reported as deployed"
+        fail "an image $2 was reported as deployed"
     fi
-    check_backend_runs "$2"
+    check_backend_runs "$3"
+    check_serves_page 200
 }
 
 main() {
@@ -140,16 +189,25 @@ main() {
     docker network create "$NETWORK" >/dev/null
     start_registry
 
-    printf 'FROM %s\nENTRYPOINT ["false"]\n' "$SOURCE_IMAGE" | docker build --quiet --tag "$BROKEN_IMAGE" - >/dev/null
-    local good broken
+    local good marked broken unloadable
     good="$(publish_image "$SOURCE_IMAGE" good)"
-    broken="$(publish_image "$BROKEN_IMAGE" broken)"
+    marked="$(publish_variant marked $'USER root\nRUN touch '"${IMAGE_PAGE_DIR}/${MARKER}"$'\nUSER tyler')"
+    broken="$(publish_variant broken 'ENTRYPOINT ["false"]')"
+    unloadable="$(publish_variant unloadable $'USER root\nRUN echo "{" >'"${IMAGE_CADDYFILE}"$'\nUSER tyler')"
 
-    check_refuses_unmounted_volume "$good"
+    check_refuses_to_deploy "$good" "the data volume mounted"
     mount_data_volume
+    check_refuses_to_deploy "$good" "a web folder"
+    start_proxy
+
     deploy "$good" || fail "the first deployment failed"
     check_backend_runs "$good"
-    check_rolls_back "$broken" "$good"
+    check_serves_page 404
+    deploy "$marked" || fail "the second deployment failed"
+    check_backend_runs "$marked"
+    check_serves_page 200
+    check_rolls_back "$broken" "that cannot start" "$marked"
+    check_rolls_back "$unloadable" "whose Caddy configuration does not load" "$marked"
     echo "Deployment test passed."
 }
 

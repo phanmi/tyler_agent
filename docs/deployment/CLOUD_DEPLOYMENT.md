@@ -1,8 +1,8 @@
 # Running the backend as a Linux container
 
-[Developer guide](../guides/DEVELOPMENT.md) | [File sandbox](../architecture/FILE_SANDBOX.md) | [Session lifecycle](../architecture/AGENT_SESSION.md)
+[Developer guide](../guides/DEVELOPMENT.md) | [File sandbox](../architecture/FILE_SANDBOX.md) | [Session lifecycle](../architecture/AGENT_SESSION.md) | [Use Tyler on a phone](../guides/PHONE.md)
 
-The root `Dockerfile` builds one image holding the backend JAR and the Linux build of the Python worker that Java supervises. The frontend is not part of it.
+The root `Dockerfile` builds one image. It holds the backend JAR and the Linux build of the Python worker that Java supervises. It also holds the web folder, `/app/web`: the built frontend, and the Caddy configuration that serves it to a phone's browser. The backend does not serve that folder. [Serving the page](#serving-the-page) says what does.
 
 ## Build and run
 
@@ -26,6 +26,7 @@ docker run --init --detach --name tyler \
 | `TZ` | None (UTC) | Set it to your zone. The agent's clock and food timestamps use the server's time zone. |
 | `SERVER_ADDRESS` | `0.0.0.0` | Applies inside the container. Publish the port only to the reverse proxy. |
 | `SERVER_PORT` | `8080` | |
+| `SERVER_FORWARD_HEADERS_STRATEGY` | `native` | The backend takes the page's scheme, host and port from the `X-Forwarded-*` headers of the proxy in front of it. It believes them only from a private or loopback address. The [developer guide](../guides/DEVELOPMENT.md#networking-and-desktop-startup) says why a served page needs this. |
 | `AGENT_WORKSPACE_DIR` | `/data/workspace` | Databases, settings, provider keys, chat history, and agent-written files. |
 | `LOG_DIR` | `/data/logs` | Logs also go to standard output. |
 
@@ -40,18 +41,55 @@ docker run --init --detach --name tyler \
 - **Host directories mounted at `/data` must be owned by UID 10001**, the image's non-root user.
 - **The agent's file tools act on `/data/workspace`** on the server, not on the client's computer.
 
+## Serving the page
+
+A phone's browser gets the page and the API from one address, so one proxy serves both. It serves the files of the web folder without a token. It passes `/api` to the backend, which asks for the token or the sign-in cookie on every request. [Use Tyler on a phone](../guides/PHONE.md) says what the person with the phone does.
+
+The web folder has two parts:
+
+| In the image | What it is |
+|---|---|
+| `/app/web/frontend` | The built frontend. |
+| `/app/web/caddy` | The repository's [caddy/](../../caddy) folder. `Caddyfile.server` is the server's configuration. It imports the two files that the development machine uses too: the security headers and the routes, and the filter that keeps the token out of Caddy's log. |
+
+`deploy/start-proxy-on-host.sh` starts Caddy for a host:
+
+- **It mounts the folder that holds the web folder,** and runs Caddy with the web folder's `Caddyfile.server`.
+- **It gives that file its three values:** the server's name, the folder of the built frontend, and the backend's address.
+- **Caddy gets a public certificate for the name by itself.**
+- **Until a deployment has put a web folder in place,** Caddy answers every request with 503 and `Tyler is not deployed yet`.
+
 ## Deploying to AWS
 
-Create the infrastructure first, following [infra/aws](../../infra/aws/README.md). Then start a deployment from the **Deploy backend** workflow on the GitHub Actions page, or with `gh workflow run deploy.yml --ref main`. It only runs from `main`.
+Create the infrastructure first, following [infra/aws](../../infra/aws/README.md). Then start a deployment from the **Deploy** workflow on the GitHub Actions page, or with `gh workflow run deploy.yml --ref main`. It only runs from `main`.
 
-The workflow builds the image, runs the container smoke test, pushes the image to ECR, and runs `deploy/deploy-on-host.sh` on the host through SSM. That script stops the old container, starts the new image, and polls `GET /api/llm/settings` with the token. A chat in progress when the old container stops is lost.
+The workflow builds the image, runs the container smoke test, pushes the image to ECR, and runs `deploy/deploy-on-host.sh` on the host through SSM. One image is one version of the page, of Caddy's configuration and of the backend. The script:
 
-If the new image crashes or does not answer within 3 minutes, the script restores the previous image and the workflow fails. A rollback restores the image, not the data, so anything the failed image wrote stays on the volume.
+1. Pulls the image, and copies its web folder to the host, beside the one in use.
+2. Stops the old container. A chat in progress is lost.
+3. Puts the new web folder in place, and has Caddy load its configuration. Caddy is not started again.
+4. Starts the new image, and polls `GET /api/llm/settings` with the token.
+5. Removes the previous web folder, and the images that are no longer in use.
 
-Workflow logs are public, so they never include the deployed backend's output. To see why a deployment failed, read the `tyler-backend` stream in the `/tyler/containers` CloudWatch log group. A failing smoke test prints its own container's output, as it does in CI, but that container runs before the workflow signs in to AWS, with a throwaway volume and token.
+If Caddy does not load the new configuration, or the new image crashes or does not answer within 3 minutes, the script puts the previous web folder back, starts the previous image, and the workflow fails. A rollback restores the page and the image, not the data, so anything the failed image wrote stays on the volume.
+
+A page that is open on a phone during a deployment keeps the scripts it has loaded. The next open gets the new page.
+
+Workflow logs are public, so they never include the output of the deployed backend or of Caddy. To see why a deployment failed, read the `tyler-backend` stream in the `/tyler/containers` CloudWatch log group. When Caddy did not load the configuration, the reason is in the `caddy` stream. A failing smoke test prints its own containers' output, as it does in CI, but those containers run before the workflow signs in to AWS, with a throwaway volume and token.
 
 ## Verification
 
-`bash deploy/smoke-test-image.sh <image>` runs the real image and checks that it refuses to start without a token, that the backend and worker start, that a request without the token gets 401, that the container is not running as root, and that saved data survives replacing the container. `deploy/test-deploy-on-host.sh` runs the host deployment script against real Docker and checks that it refuses an unmounted data volume, starts a first deployment, and rolls back an image that cannot start. The **Backend container smoke** CI job runs both scripts and the worker bundle tests against the Linux build.
+`bash deploy/smoke-test-image.sh <image>` runs the real image. It checks:
+
+- **The backend:** it refuses to start without a token, the backend and the worker start, a request without the token gets 401, the container is not running as root, and saved data survives replacing the container.
+- **The page, with Caddy in the host's version in front:** Caddy serves the image's web folder without a token and with the `Content-Security-Policy` header, `/api` through Caddy still needs the token, signing in works as a browser does it, and Caddy's log does not hold the token.
+
+`deploy/test-deploy-on-host.sh` runs the host deployment script against real Docker, with Caddy started as the host starts it. It checks:
+
+- **What the script refuses:** an unmounted data volume, and a host without a web folder.
+- **A deployment:** the first one starts the backend and serves the page, and the next one replaces the page.
+- **A rollback:** an image whose backend cannot start, and an image whose Caddy configuration does not load, each leave the previous image running and the previous page served.
+
+The **Backend container smoke** CI job runs both scripts and the worker bundle tests against the Linux build. Neither script reaches a real host, so the public certificate and the host's first boot are seen only on AWS.
 
 These checks make no model-provider calls. After deploying, send one real chat that uses a tool, such as recording a food.

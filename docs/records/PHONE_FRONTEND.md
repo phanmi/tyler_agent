@@ -29,6 +29,10 @@ This tracker covers issue #123: running the frontend on iPhone and Android as a 
 | D15 | 2026-11-29 | Signing out while another tab has a request under way is fixed on the server, in [#130](https://github.com/phanmi/tyler_agent/issues/130), and not in PR A. #130 is done before the server is switched on. The [execution record](#2026-11-29-pr-a-the-other-tab-goes-to-130) says how this was decided. |
 | D16 | 2026-12-02 | Two cases of a chat go to [#132](https://github.com/phanmi/tyler_agent/issues/132), with a design first, and not into PR B: a chat request that the browser sends a second time by itself, and a chat request that never ends. The [execution record](#2026-12-02-pr-b-the-nine-findings-are-decided) says how this was decided. |
 | D17 | 2026-12-02 | [#132](https://github.com/phanmi/tyler_agent/issues/132), [#133](https://github.com/phanmi/tyler_agent/issues/133) and [#134](https://github.com/phanmi/tyler_agent/issues/134) are addressed in a fourth PR of this work, PR D. PR B stays as it is. The [execution record](#2026-12-02-pr-b-the-second-review-and-pr-d) says how this was decided, and what in it is the agent's reading. |
+| D18 | 2026-12-05 | The design for PR C is approved, in the words "approve the design, all as proposed". The [execution record](#2026-12-05-steps-17-and-18-the-server-serves-the-page) says where the code differs from it. |
+| D19 | 2026-12-05 | The built frontend and Caddy's configuration reach the host in the backend's image. That is option A of [Q2](#q2-to-q4-decided-as-d19-to-d21). |
+| D20 | 2026-12-05 | The host's first boot starts Caddy, as before. A host that exists is created again once for PR C. That is option A of [Q3](#q2-to-q4-decided-as-d19-to-d21). |
+| D21 | 2026-12-05 | A phone opens the one name that the host has: `api.` followed by the domain. That is option A of [Q4](#q2-to-q4-decided-as-d19-to-d21). |
 
 ### Points in #123 the maintainer has not confirmed
 
@@ -44,6 +48,37 @@ This tracker covers issue #123: running the frontend on iPhone and Android as a 
 ### Waiting for a decision
 
 Nothing is waiting.
+
+### Q2 to Q4, decided as D19 to D21
+
+The three questions of [the design for PR C](#pr-c). The maintainer chose A for each on 2026-12-05, in the words "all as proposed".
+
+**Q2. How the built frontend and Caddy's configuration reach the host.**
+
+- **A. In the backend's image (chosen).** One image holds the backend, the page and Caddy's files. The deploy script copies the page and the files out of it on the host.
+  - One thing is built, pushed and rolled back. No new AWS resource, and no new permission.
+  - The image takes longer to build, and holds files that the backend never reads.
+- **B. A second image, for Caddy,** built from Caddy's image with the page and the files in it.
+  - Each image holds what its container uses.
+  - A deploy pushes two images and replaces two containers, and Caddy is started again on every deploy. It needs a second registry in Terraform, and the permissions for it.
+- **C. A packed file in S3.**
+  - The image stays as it is.
+  - It needs a bucket and permissions for both roles, and two things have to be kept in step and rolled back together.
+
+**Q3. Who starts Caddy on the host.**
+
+- **A. The bootstrap script, as today (chosen).** It knows the host's name from Terraform.
+  - A host that exists is created again once for this PR. The data volume is kept.
+  - A later change to how Caddy is started, such as a new version of Caddy, needs the same. That is so today.
+- **B. The deploy script.** It starts Caddy when Caddy is not running as the script expects.
+  - No host is created again, now or for a later change.
+  - The script needs the host's name, which the workflow does not have today, and Caddy's version would be named in the script and no longer in Terraform.
+
+**Q4. The address that a phone opens.** D2 puts the page on the API's origin, and the host has one name today: the API's, `api.` followed by the domain.
+
+- **A. Keep that one name (chosen).** A phone opens `https://api.<domain>`. Nothing changes in Terraform.
+- **B. Add a second name for the page,** such as `app.<domain>`. Caddy serves the page and `/api` under both names, so D2 holds for each. It needs one more DNS record and one more variable.
+- **What a later change costs:** a sign-in and a home-screen icon belong to one address. Each phone signs in once more and adds the icon again.
 
 ### Q1, decided as D13
 
@@ -125,11 +160,59 @@ The PR C design says how the server gets the same two files. In both places Cadd
 
 ### PR C
 
-It changes what a deploy ships. The design answers:
+It changes what a deploy ships. The design below was written in step 16, and the maintainer approved it on 2026-12-05 (D18). Its three questions were decided as it proposed ([D19 to D21](#q2-to-q4-decided-as-d19-to-d21)). It stands here as it was approved. The [execution record](#2026-12-05-steps-17-and-18-the-server-serves-the-page) says where the code differs from it.
 
-- Where the built frontend is kept on the host, and how Caddy gets it.
-- How one deploy ships the frontend and the backend as one version, and how a rollback restores both.
-- What changes in the Terraform and bootstrap files, and whether the host has to be created again for it.
+**How it is today.** The host runs two containers on one Docker network.
+
+- **Caddy** is started once, by the bootstrap script on the host's first boot. That script also writes Caddy's configuration: every request for the host's name goes to the backend.
+- **The backend** is started by a deploy. The workflow builds one image, tests it, pushes it, and runs `deploy/deploy-on-host.sh` on the host. That script stops the old container, starts the new image, and starts the previous image again when the new one does not answer.
+- **Terraform ignores a change to the bootstrap script on a host that exists** (`ignore_changes` in `infra/aws/host.tf`). So what the bootstrap script sets up reaches a host only when the host is created.
+
+**1. Where the built frontend is kept, and how Caddy gets it.**
+
+- **It travels in the backend's image.** The `Dockerfile` gets a stage that builds the frontend, with the Node version that CI uses. The image gets one more folder, `/app/web`:
+  - `/app/web/frontend` has the built files.
+  - `/app/web/caddy` has the repository's `caddy/` folder: the two shared files, and a new `Caddyfile.server`.
+- **The backend does not serve this folder.** Its filter refuses every path without the token, on purpose, and the page files need no token. So Caddy serves them, as on the development machine.
+- **On the host, the deploy script copies `/app/web` out of the image** that it has pulled, to `/opt/tyler/web` on the root disk. No container is run for that. The folder is not on the data volume: it can be made again from the image, and the data volume's snapshots are for data.
+- **Caddy reads the folder.** Its container has `/opt/tyler` mounted, read-only, and runs with `/opt/tyler/web/caddy/Caddyfile.server` as its configuration.
+- **`Caddyfile.server` is the development Caddyfile without the local certificate authority.** It imports `logging.caddy` and `site.caddy`, as answer 6 of PR A's design asks. Its three values come from the container's environment: the host's name, the folder of the built files, and the backend's address. The bootstrap script sets them from Terraform's values. So the image holds nothing that belongs to one host.
+- **Caddy keeps the public certificate it gets today.** Its data stays on the data volume.
+
+**2. How one deploy ships both as one version, and how a rollback restores both.**
+
+- **One image is one version.** The page, Caddy's configuration and the backend in it are built from one commit. The workflow builds, tests, pushes and deploys one image, as today.
+- **A deploy on the host, in order:**
+  1. Pull the image, and copy its web folder to the host, beside the one in use.
+  2. Stop the old backend, as today.
+  3. Put the new web folder in place, and have Caddy load its configuration again.
+  4. Start the new backend and wait until it answers, as today.
+  5. Remove the previous web folder, and the images that are no longer used.
+- **A rollback:** when step 3 or step 4 fails, the script puts the previous web folder back, has Caddy load it again, and starts the previous image.
+- **The previous web folder stays on the host until the new deploy has succeeded.** So a rollback does not depend on what the previous image holds. That matters for the first deploy after this PR, whose previous image has no web folder.
+- **Caddy is not started again by a deploy.** It loads the new configuration while it runs. [Caddy's documentation](https://caddyserver.com/docs/api#post-load) says that when a new configuration fails, "the old config is rolled back into place without downtime". The script takes a failed load for a failed deploy. The documentation does not say what the `caddy reload` command reports when the load fails, so step 17 tries it.
+- **What a phone sees during a deploy** is what it sees today: `/api` does not answer while the backend starts, and a chat in progress is lost. A page that was open before keeps its old scripts until it is opened again. The page file is served with `no-cache`, so the next open gets the new build.
+
+**3. What changes in the Terraform and bootstrap files, and whether the host has to be created again.**
+
+- **The bootstrap script** no longer holds Caddy's real configuration. It still starts Caddy, now with the mount and the three values of answer 1.
+  - Until the first deploy there is no web folder. So the script writes a placeholder `Caddyfile.server` that answers every request with 503 and "Tyler is not deployed yet". Caddy gets its certificate with it, as it does today before the first deploy.
+- **`host.tf`** passes the same values to the bootstrap script as today. There is no new AWS resource and no new permission: the host's role can pull the image already, and the deploy role can push it.
+- **The host is created again once, if one exists.** The Caddy container of an existing host has the old mount, and the bootstrap script runs only on a first boot. `terraform apply -replace=aws_instance.host` does it. The data volume is kept, and Caddy's certificate with it. The backend runs on the new host after the next deploy.
+- **The `Dockerfile`** sets `SERVER_FORWARD_HEADERS_STRATEGY=native`, the setting of D13. `.dockerignore` lets `frontend/` and `caddy/` into the build.
+- **The workflow** is renamed from "Deploy backend" to "Deploy". Its steps stay. The registry keeps its name, `tyler-backend`: a new name would be a new AWS resource.
+
+**4. How it is checked.** Both scripts run in CI's "Backend container smoke" job today.
+
+- **`deploy/smoke-test-image.sh`** also starts Caddy in front of the image, in the server's version and with `Caddyfile.server`, under the name `localhost`. It checks:
+  - the page is served without a token, and with the `Content-Security-Policy` header;
+  - `/api` without a token gets 401;
+  - signing in through Caddy passes, which needs D13's setting;
+  - Caddy's log does not hold the token.
+- **`deploy/test-deploy-on-host.sh`** also checks that a deploy puts the web folder in place, and that a deploy whose backend cannot start brings back the previous web folder with the previous image.
+- **Not checked by these:** the real host and its public certificate. That is seen when the server is switched on, which is not part of #123.
+
+**5. What grows with the next feature.** Nothing in the deploy. A new screen, a new file of the page, or a new rule in `caddy/` travels in the two folders. Not covered: a second host, a deploy without a moment of no answer, and a second address for the page.
 
 ### PR D
 
@@ -258,6 +341,8 @@ These steps are the agent's draft from the three issues. The issues have the acc
 
 ## Not known yet
 
+Step 15 was reported as good on 2026-12-03, with no detail. The entries below that name step 15 stay until the maintainer says what was seen.
+
 - **Whether adding Tyler to the home screen from the development machine behaves as it will from the server.** The development machine has a private certificate, and Android may treat such a site differently when it is added to the home screen. Only the phones can show it, once step 12 has added the manifest. The answer decides whether step 15 can be done in full before the server is switched on.
 - **How Safari on an iPhone treats the on-screen keyboard.** Chrome on Android makes the page shorter, as the viewport tag asks, from version 108. Samsung Internet is built on the same engine, and whether it does the same is for the check on the Galaxy. Safari does not follow that tag. It moves the page so that the field in use shows, and whether that leaves the chat usable is for the first check on an iPhone. No code was written for Safari without a phone to try it on.
 - **Whether a phone leaves a chat request waiting for ever when it puts the page to sleep.** Step 13 acts when the request fails. A request that never ends would leave the screen at "Thinking...". Step 15 finds out, by locking the phone while Tyler answers. What the page does about such a request is for [#132](https://github.com/phanmi/tyler_agent/issues/132) (D16).
@@ -271,6 +356,8 @@ These steps are the agent's draft from the three issues. The issues have the acc
 - **What the browsers call the entries that add Tyler to the home screen.** The [user guide](../guides/PHONE.md) has the makers' names. Google's and Apple's are from their help pages. Samsung's is from a page for developers, because no help page of Samsung's was found for it, and the guide leaves the place of the entry open. Step 15 shows what the Galaxy's two browsers say.
 - **Whether Samsung Internet opens Tyler from the home screen without its address bar.** Tyler has a manifest and no service worker. Chrome's list of what a site needs to be installed names no service worker. Samsung's page for developers says that a site whose manifest asks for `standalone` opens without the address bar. Its pages do not say whether the browser wants a service worker as well. Step 15 shows it. Until then the user guide has a line for the case that it does not: add Tyler from Chrome instead. Step 15 replaces that line with what the Galaxy shows.
 - **Whether Tyler on the home screen is signed in when the browser is.** No page of Apple's or of WebKit's that was read says whether an iPhone's home-screen app shares Safari's cookies, and nothing was read on it for the Galaxy's browsers. So the user guide says that the home screen can ask for the token once more. Step 15 shows it for the Galaxy, and the first check on an iPhone for Safari.
+- **Whether a host exists on AWS.** One that was created before PR C is replaced once, before the first deployment that ships the page (D20).
+- **Whether a real host serves the page.** The checks of PR C run Caddy under the name `localhost`, with Docker's default log driver. A host's first boot with `start-proxy-on-host.sh`, the public certificate under `Caddyfile.server`, and the reload's output in CloudWatch are seen only on AWS, when the server is switched on.
 
 ## Not part of this work
 
@@ -736,3 +823,98 @@ The fix for P1 was pushed, and CI's three jobs passed on it. The automated revie
   - **C2** was [#134](https://github.com/phanmi/tyler_agent/issues/134) already.
 - **What went wrong:** the fix for the first P1 named two screens for what a message can save, from memory. The list of operations has three writes. A list of what the chat can change is to be taken from that list.
 - **Checks:** every relative link in the 42 markdown files was followed, and none is broken. No code changed. Nothing was tried on a phone.
+
+### 2026-12-03 Step 15: the check on the Galaxy
+
+PR #135 was merged on 2026-12-03, after a third automated review that found nothing. The maintainer then made the check of step 15.
+
+- **The steps the maintainer was given:**
+  - In Chrome and in Samsung Internet: open the address and sign in, with a wrong token first. Look at the four screens upright. Tap the message field and see that the keyboard does not cover it. Record a food and delete it. Add Tyler to the home screen and open it from there. Sign out.
+  - Once: lock the phone while Tyler answers. Cut the connection while Tyler answers. Start the server with another token.
+  - Part 1 of the PC check.
+- **The maintainer reported:** "all looks good", and said to mark step 15 as a success.
+- **Step 15 is taken for done on the Galaxy.** This is read as D14 applied to step 15: the check is made on the Galaxy alone. The reading is the agent's.
+- **Not given:**
+  - The versions of the phone's system and of its two browsers, and the page width that the Galaxy reports.
+  - What the two browsers call the entries that add Tyler to the home screen, and the name in the install dialog.
+  - Whether Samsung Internet opened Tyler from the home screen without the address bar.
+  - Whether Tyler on the home screen asked for the token again.
+  - What the phone showed after it was locked while Tyler answered.
+  - Whether "all looks good" includes part 1 of the PC check, and the Windows version used for it.
+- **So the user guide keeps its guesses** in these places. [Not known yet](#not-known-yet) keeps the entries.
+- **Still open in #123:** the check on an iPhone, and the size of the smallest supported iPhone. Both need an iPhone, or a decision.
+- **Seen on the development machine during the set-up,** not reported by the maintainer:
+  - The machine's connection was a wired one, and Windows had it as public. The connection's name was not `Wi-Fi`, so a command with that name failed. The [phone guide](../guides/PHONE_DEVELOPMENT.md) now has the command that makes a connection private, with the name taken from Windows.
+  - The address was the machine's IP address, as in step 9.
+
+### 2026-12-03 Step 16: the design for PR C
+
+The maintainer said to go to the next step. That is read as step 16, the next step of the plan. The reading is the agent's.
+
+- **The design is under [PR C](#pr-c),** written from the Terraform files, the bootstrap script, the deploy workflow and its two scripts, the `Dockerfile` and the `caddy/` folder.
+- **It waits for approval.** It has three questions, which are under [Q2 to Q4](#q2-to-q4-decided-as-d19-to-d21) since they were decided: how the page reaches the host (Q2), who starts Caddy (Q3), and the address that a phone opens (Q4). Each has a proposal.
+- **Not tried:** nothing of the design was run.
+- **Read for it:** Caddy's pages on its API and on its command line. A configuration that fails to load leaves the old one running, and `caddy reload` does what the API's load does. The pages do not say what the command reports when the load fails. The deploy script relies on that, so step 17 tries it.
+- **Not known to the agent:** whether a host exists today. Q3 says what the proposal means for one.
+
+### 2026-12-05 Steps 17 and 18: the server serves the page
+
+The maintainer approved the design on 2026-12-05, in the words "approve the design, all as proposed" (D18 to D21). Steps 17 and 18 were then done together, because they change the same files.
+
+- **The image** (`Dockerfile`, `.dockerignore`):
+  - A new stage builds the frontend with Node 22, the release that CI builds it with.
+  - The image has the web folder, `/app/web`: `frontend` with the built files, and `caddy` with the repository's `caddy/` folder.
+  - It sets `SERVER_FORWARD_HEADERS_STRATEGY=native`, the setting of D13.
+- **Caddy's configuration** is `caddy/Caddyfile.server`. It imports the two shared files, and takes the server's name, the folder of the built files and the backend's address from the three variables that `Caddyfile.development` has. It has no certificate authority of its own.
+- **Starting Caddy** is a new script, `deploy/start-proxy-on-host.sh`. It mounts `/opt/tyler`, sets the three variables, and writes the configuration that answers 503 until the first deployment.
+- **The host** (`bootstrap.sh.tftpl`, `host.tf`): the first boot runs that script, with the options that Caddy had before: the two ports, the log driver, and the data volume for the certificate.
+- **The deployment** (`deploy/deploy-on-host.sh`) does the five steps of the design, and rolls back as the design says. It also:
+  - refuses a host that has no web folder, before it changes anything;
+  - stops before the old backend is stopped when the image has no web folder;
+  - sends what `caddy reload` prints to Caddy's own output, and so to CloudWatch, because the script's output is public.
+- **The workflow** is named "Deploy". Its steps are unchanged.
+- **The checks** are in the two scripts that the design names. Both start Caddy through `start-proxy-on-host.sh`, and share a few lines in `deploy/proxy-test-support.sh`. They take Caddy's version from `host.tf`.
+- **The docs:**
+  - The [deployment guide](../deployment/CLOUD_DEPLOYMENT.md) has what the image holds, how the page is served, the steps of a deployment, and what the two scripts check.
+  - The [AWS setup](../../infra/aws/README.md) says when a host has to be replaced, and how to read and to replace the token.
+  - The [developer guide](../guides/DEVELOPMENT.md) names `Caddyfile.server`, and says which starts of the backend get D13's setting.
+  - The [user guide](../guides/PHONE.md) names a server on AWS beside the development machine.
+
+**Where the code differs from the design:**
+
+- **Starting Caddy is a script of its own,** and not lines in the bootstrap script. Terraform puts the script's text into the bootstrap script, so `host.tf` passes one more value than before, where the design said the same values.
+  - The reason: the bootstrap script runs once, on a host's first boot, so a mistake in it shows only on AWS, and mending it means replacing the host again. As a file of its own, the two test scripts run the same lines in CI.
+- **The deployment test checks more than the design names:** a host without a web folder, a second deployment that replaces the page, and a rollback when Caddy does not load the configuration. The last is the trial that the design left to step 17.
+- **`site.caddy` got a comment,** that no timeout is set for the backend's answer. It was in the bootstrap script, beside the configuration that is now this file.
+- **Two descriptions in Terraform** now name the page, those of `api_url` and `api_subdomain`. No resource changes.
+
+**Tried on the development machine,** with Caddy 2.11.9 for Windows, which is the host's version, and a scratch data folder:
+
+- **What `caddy reload` reports.** It ends with an error when the configuration has a mistake in it, and when the configuration is well formed and cannot be started. In both cases the old configuration answered afterwards.
+  - In the second case the cause was a port that another program held. The one request sent right after the failed load got no answer, and the next ones did. Caddy's documentation says "without downtime".
+- **`Caddyfile.server`,** over plain HTTP on a scratch port:
+  - The placeholder answered 503 with "Tyler is not deployed yet".
+  - After the web folder was replaced and Caddy loaded the configuration, the page came with the three security headers and `Cache-Control: no-cache`, and the manifest with its type.
+  - With no backend there, a request to `/api` that carried a token got 502. Caddy's log had the request, and not the token.
+  - Without the import of `logging.caddy`, the log had the token. So the smoke test's check of the log can fail.
+- **`caddy validate`** accepts `Caddyfile.server`, and `caddy fmt --diff` changes nothing in it. Validating with the name `localhost` made a certificate authority in the scratch data folder. No Windows trust store had it afterwards. The developer guide now says so.
+- **The bootstrap script** was rendered with Terraform in a scratch folder, with made-up values. `bash -n` accepts the result. With a stand-in for `docker`, it ran the `docker run` line that is wanted.
+- **`terraform validate`** accepts a scratch copy of the Terraform files, and rejects it when `host.tf` does not pass the script's text. `terraform fmt -check` passes.
+- **`deploy-on-host.sh`** was run with stand-ins for `docker`, `aws`, `curl`, `flock` and `mountpoint`. This shows the script's own flow, and nothing about Docker or Caddy. In eight cases it did what the design says:
+  - a host without a web folder, and an image without one;
+  - a first deployment over the placeholder, and a second one;
+  - a backend that does not become healthy, with and without a previous image;
+  - a Caddy configuration that does not load;
+  - folders left behind by a deployment that was cut off.
+- **The frontend was built** from a clean copy of only the files that the Docker build gets, with npm 10. It gave the same file names as the build in the working copy.
+- **`npm run check` passed,** which is part 3 of the PC check: 146 UI tests, 52 start-up tests, 3 version tests and the build.
+
+**Not run:**
+
+- **The image was not built, and neither test script was run.** The development machine has no Docker. CI's "Backend container smoke" job runs both on a PR.
+- **Nothing was run on AWS.** `terraform plan` was not run: the Terraform folder of this working copy is not initialised.
+- **Reading and replacing the token** as the AWS setup now says. The two commands are taken from what the deployment script does on every deployment.
+- **Whether the new checks fail without what they check** was shown for the log filter only, and with Caddy alone. It was not shown for signing in without D13's setting, nor for a rollback that leaves the new page in place.
+- **Parts 1 and 2 of the PC check.** This PR changes nothing that the desktop app runs.
+
+**A possible change, not made.** The deployment could have Caddy load the new configuration before it stops the old backend. A configuration that does not load would then cost no moment without the backend. The design has the other order, and it was approved, so the code follows it. The suggestion is the agent's.

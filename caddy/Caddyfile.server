@@ -1,0 +1,13 @@
+# Serves Tyler on the server, over HTTPS with a public certificate that Caddy gets by itself.
+# docs/deployment/CLOUD_DEPLOYMENT.md says how a deployment puts this folder on the host.
+# deploy/start-proxy-on-host.sh starts Caddy with it, and sets the three variables:
+#   TYLER_SITE_HOST        the server's public name
+#   TYLER_FRONTEND_DIR     the built frontend that the deployment put on the host
+#   TYLER_BACKEND_ADDRESS  the backend container, as host:port
+{
+	import logging.caddy
+}
+
+{$TYLER_SITE_HOST} {
+	import site.caddy "{$TYLER_FRONTEND_DIR}" {$TYLER_BACKEND_ADDRESS}
+}

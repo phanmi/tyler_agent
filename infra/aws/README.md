@@ -2,7 +2,7 @@
 
 [Container guide](../../docs/deployment/CLOUD_DEPLOYMENT.md)
 
-Terraform for one backend host for a single user: an EC2 instance, an encrypted data volume with daily snapshots, an Elastic IP, a DNS record, an ECR repository, a CloudWatch log group, and the role GitHub Actions deploys with. Caddy on the host serves HTTPS and forwards to the backend container. There is no SSH; connect with SSM Session Manager.
+Terraform for one backend host for a single user: an EC2 instance, an encrypted data volume with daily snapshots, an Elastic IP, a DNS record, an ECR repository, a CloudWatch log group, and the role GitHub Actions deploys with. Caddy on the host serves HTTPS under one name, `api.` followed by your domain: the page for a phone's browser, and `/api` from the backend container. There is no SSH; connect with SSM Session Manager.
 
 Terraform state is kept in this directory and ignored by Git. It holds no secrets, but keep a copy: without it, Terraform cannot manage these resources.
 
@@ -34,10 +34,37 @@ Terraform state is kept in this directory and ignored by Git. It holds no secret
    gh variable set TIME_ZONE --body America/New_York
    ```
 
-7. Give the host a few minutes to finish its first boot, then [deploy the backend](../../docs/deployment/CLOUD_DEPLOYMENT.md#deploying-to-aws).
+7. Give the host a few minutes to finish its first boot, then [deploy](../../docs/deployment/CLOUD_DEPLOYMENT.md#deploying-to-aws). Until the first deployment, the host answers every request with 503 and `Tyler is not deployed yet`.
+
+`terraform output api_url` prints the address. A phone's browser opens it and asks for the access token once, as [Use Tyler on a phone](../../docs/guides/PHONE.md) says. To read the token, run this in CloudShell:
+
+```shell
+aws ssm get-parameter --region us-east-2 --with-decryption \
+  --name /tyler/access-token --query Parameter.Value --output text
+```
 
 The deploy workflow sets its region in `.github/workflows/deploy.yml`. Change it there if you deploy somewhere other than `us-east-2`.
 
 The data volume has `prevent_destroy` set, so `terraform destroy` stops with an error rather than deleting your data.
 
-Replacing the host with `terraform apply -replace=aws_instance.host` keeps the data volume. The backend does not run on the new host until you deploy it again.
+## Replace the host
+
+Replacing the host with `terraform apply -replace=aws_instance.host` keeps the data volume, and Caddy's certificate with it. The backend does not run on the new host until you deploy again.
+
+The first boot sets up how Caddy runs, and Terraform does not apply a change of it to a host that exists. So these reach a host only when it is replaced:
+
+- **A change to `bootstrap.sh.tftpl` or to `deploy/start-proxy-on-host.sh`.**
+- **Another version of Caddy,** which is `caddy_image` in `host.tf`.
+
+A host that was created before Caddy served the page has to be replaced once. A deployment to such a host stops before it changes anything, and says that `/opt/tyler/web` is missing.
+
+## Replace the access token
+
+Every deployment reads the token from the parameter and starts the backend with it. So write a new value, and deploy again:
+
+```shell
+aws ssm put-parameter --region us-east-2 --type SecureString --overwrite \
+  --name /tyler/access-token --value "$(openssl rand -hex 32)"
+```
+
+Every phone then has to sign in again with the new token. [Use Tyler on a phone](../../docs/guides/PHONE.md#when-the-token-is-replaced-on-the-server) says what its user sees.
