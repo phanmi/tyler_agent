@@ -32,7 +32,6 @@ readonly REFUSAL_TIMEOUT_SECONDS=60
 readonly TIMEOUT_EXIT_CODE=124
 readonly REQUEST_TIMEOUT_SECONDS=10
 readonly STOP_GRACE_SECONDS=30
-readonly LOG_TAIL_LINES=60
 readonly OUTPUT_TAIL_BYTES=2000
 readonly EXPECTED_UID=10001
 readonly REFUSAL_MESSAGE="TYLER_ACCESS_TOKEN is required"
@@ -46,20 +45,15 @@ WORK_DIR="$(mktemp --directory)"
 readonly WORK_DIR
 readonly COOKIE_JAR="${WORK_DIR}/cookies"
 
+# A container takes the volumes with it that Docker made for it without a name.
 cleanup() {
-    docker rm --force "$CONTAINER" "$REFUSED_CONTAINER" "$PROXY_CONTAINER" "$WEB_HOLDER_CONTAINER" \
+    docker rm --force --volumes "$CONTAINER" "$REFUSED_CONTAINER" "$PROXY_CONTAINER" "$WEB_HOLDER_CONTAINER" \
         >/dev/null 2>&1 || true
     docker volume rm --force "$VOLUME" >/dev/null 2>&1 || true
     docker network rm "$NETWORK" >/dev/null 2>&1 || true
     rm -rf "$WORK_DIR"
 }
 trap cleanup EXIT
-
-print_container_log() {
-    if docker container inspect "$1" >/dev/null 2>&1; then
-        docker logs "$1" 2>&1 | tail -n "$LOG_TAIL_LINES" >&2 || true
-    fi
-}
 
 fail() {
     echo "FAILED: $1" >&2
@@ -103,7 +97,7 @@ start_proxy() {
     docker create --name "$WEB_HOLDER_CONTAINER" "$IMAGE" >/dev/null
     docker cp "${WEB_HOLDER_CONTAINER}:${IMAGE_WEB_DIR}" "${WORK_DIR}/web" >/dev/null 2>&1 \
         || fail "the image has no ${IMAGE_WEB_DIR} folder"
-    docker rm "$WEB_HOLDER_CONTAINER" >/dev/null
+    docker rm --volumes "$WEB_HOLDER_CONTAINER" >/dev/null
     start_test_proxy "$PROXY_CONTAINER" "$WORK_DIR" "$NETWORK" "${CONTAINER}:${BACKEND_PORT}"
     wait_for_proxy 200 /
 }

@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 # Runs deploy-on-host.sh against real Docker and a local registry, replacing only the AWS CLI and
-# the CloudWatch log options. Caddy runs as the host's first boot starts it. Checks that a
-# deployment refuses an unmounted data volume and a host without a web folder, that a first
-# deployment becomes healthy and serves the page, that the next one replaces the page, and that
-# an image is rolled back, with the previous page, when its backend cannot start or Caddy does
-# not load its configuration.
+# the CloudWatch log options. Caddy runs as the host's first boot starts it. Checks:
+#   - a deployment refuses an unmounted data volume, a host without a web folder and a Caddy
+#     that is not running, each for its own reason;
+#   - a first deployment becomes healthy and serves the page, and the next one replaces the page;
+#   - an image whose backend cannot start is rolled back, with the previous page;
+#   - an image whose Caddy configuration does not load leaves the page and the backend alone;
+#   - a deployment after one that was cut off starts from the previous web folder;
+#   - a rollback that cannot load the previous Caddy configuration says so;
+#   - the deployments leave no Docker volume behind that nothing uses.
 #
 # Run as root on a disposable machine, because it mounts over /var/lib/tyler and /opt/tyler.
 #
@@ -25,7 +29,6 @@ readonly VARIANT_IMAGE_PREFIX="tyler-deploy-test"
 readonly AWS_REGION="us-east-2"
 readonly TIME_ZONE="UTC"
 readonly REQUEST_TIMEOUT_SECONDS=10
-readonly LOG_TAIL_LINES=60
 
 # These match deploy-on-host.sh.
 readonly CONTAINER="tyler-backend"
@@ -33,10 +36,21 @@ readonly PROXY_CONTAINER="caddy"
 readonly NETWORK="tyler"
 readonly DATA_MOUNT="/var/lib/tyler"
 readonly WEB_ROOT="/opt/tyler"
+readonly WEB_DIR="${WEB_ROOT}/web"
+readonly PREVIOUS_WEB_DIR="${WEB_ROOT}/web.previous"
+readonly CADDYFILE="${WEB_DIR}/caddy/Caddyfile.server"
 readonly BACKEND_UID=10001
 readonly BACKEND_PORT=8080
 readonly TOKEN_HEADER="X-Tyler-Token"
 readonly HEALTH_URL="http://127.0.0.1:${BACKEND_PORT}/api/llm/settings"
+# Words of what deploy-on-host.sh prints when it refuses a host, and when a rollback did not
+# bring Caddy's previous configuration back.
+readonly UNMOUNTED_VOLUME_REFUSAL="${DATA_MOUNT} is not mounted"
+readonly MISSING_WEB_FOLDER_REFUSAL="${WEB_DIR} is missing"
+readonly STOPPED_PROXY_REFUSAL="the ${PROXY_CONTAINER} container is not running"
+readonly INCOMPLETE_ROLLBACK_NOTE="the rollback is not complete"
+# A Caddyfile with these words does not load.
+readonly UNLOADABLE_CADDYFILE="{"
 
 # These match the Dockerfile: where the image keeps the page and Caddy's configuration.
 readonly IMAGE_PAGE_DIR="/app/web/frontend"
@@ -55,8 +69,9 @@ TEST_ACCESS_TOKEN="$(openssl rand -hex 32)"
 REAL_DOCKER="$(command -v docker)"
 export REMOVED_CONTAINER_LOGS TEST_ACCESS_TOKEN REAL_DOCKER CONTAINER LOG_TAIL_LINES
 
+# A container takes the volumes with it that Docker made for it without a name.
 cleanup() {
-    docker rm --force "$CONTAINER" "$PROXY_CONTAINER" "$REGISTRY_CONTAINER" >/dev/null 2>&1 || true
+    docker rm --force --volumes "$CONTAINER" "$PROXY_CONTAINER" "$REGISTRY_CONTAINER" >/dev/null 2>&1 || true
     docker network rm "$NETWORK" >/dev/null 2>&1 || true
     umount "$DATA_MOUNT" 2>/dev/null || true
     umount "$WEB_ROOT" 2>/dev/null || true
@@ -67,7 +82,7 @@ trap cleanup EXIT
 fail() {
     echo "FAILED: $1" >&2
     cat "$REMOVED_CONTAINER_LOGS" >&2 2>/dev/null || true
-    docker logs --tail "$LOG_TAIL_LINES" "$PROXY_CONTAINER" >&2 2>/dev/null || true
+    print_container_log "$PROXY_CONTAINER"
     exit 1
 }
 
@@ -165,12 +180,24 @@ check_serves_page() {
     [[ "$(ls "$WEB_ROOT")" == "web" ]] || fail "the deployment left more than the web folder in ${WEB_ROOT}"
 }
 
-# Usage: check_refuses_to_deploy <image> <what the host lacks>
-check_refuses_to_deploy() {
-    if deploy "$1"; then
-        fail "deployed without $2"
+# Runs a deployment that has to fail and to say why, and prints what it printed.
+# Usage: check_deployment_fails <image> <what is wrong> <words that it has to print>
+check_deployment_fails() {
+    local output
+    if output="$(deploy "$1" 2>&1)"; then
+        fail "a deployment $2 was reported as deployed"
     fi
-    if docker container inspect "$CONTAINER" >/dev/null 2>&1; then
+    echo "$output"
+    grep --quiet --fixed-strings "$3" <<<"$output" || fail "a deployment $2 did not say: $3"
+}
+
+# Without the last argument, the host must have no backend container afterwards.
+# Usage: check_refuses_to_deploy <image> <what the host lacks> <words of the refusal> [image that still runs]
+check_refuses_to_deploy() {
+    check_deployment_fails "$1" "to a host without $2" "$3"
+    if [[ -n "${4:-}" ]]; then
+        check_backend_runs "$4"
+    elif docker container inspect "$CONTAINER" >/dev/null 2>&1; then
         fail "started a container without $2"
     fi
 }
@@ -184,21 +211,70 @@ check_rolls_back() {
     check_serves_page 200
 }
 
+# A configuration that Caddy does not load is found while the backend that ran before still
+# runs, so its container must be the same one afterwards.
+# Usage: check_keeps_backend_container <image whose configuration does not load> <image that ran before>
+check_keeps_backend_container() {
+    local container_before
+    container_before="$(docker inspect --format '{{.Id}}' "$CONTAINER")"
+    check_rolls_back "$1" "whose Caddy configuration does not load" "$2"
+    [[ "$(docker inspect --format '{{.Id}}' "$CONTAINER")" == "$container_before" ]] \
+        || fail "the backend was started again for a Caddy configuration that does not load"
+}
+
+# Usage: check_refuses_stopped_proxy <image> <image that ran before>
+check_refuses_stopped_proxy() {
+    docker stop "$PROXY_CONTAINER" >/dev/null
+    check_refuses_to_deploy "$1" "a running Caddy" "$STOPPED_PROXY_REFUSAL" "$2"
+    docker start "$PROXY_CONTAINER" >/dev/null
+    wait_for_proxy 200 /
+}
+
+# A deployment that was stopped between the two moves of the web folder leaves the previous one
+# and no web folder. The next deployment must start from the previous one, which is then what
+# its rollback serves.
+# Usage: check_mends_cut_off_deployment <image that cannot start> <image that ran before>
+check_mends_cut_off_deployment() {
+    mv "$WEB_DIR" "$PREVIOUS_WEB_DIR"
+    check_rolls_back "$1" "that cannot start, after a deployment that was cut off," "$2"
+}
+
+# Caddy runs the configuration that it has loaded. So a file that was damaged on the host
+# afterwards shows only when a rollback loads it again.
+# Usage: check_reports_incomplete_rollback <image that cannot start> <image that ran before>
+check_reports_incomplete_rollback() {
+    echo "$UNLOADABLE_CADDYFILE" >"$CADDYFILE"
+    check_deployment_fails "$1" "whose rollback cannot load Caddy's previous configuration" "$INCOMPLETE_ROLLBACK_NOTE"
+    check_backend_runs "$2"
+}
+
+# Prints the Docker volumes that no container uses.
+unused_volumes() {
+    docker volume ls --quiet --filter dangling=true | sort
+}
+
+# Usage: check_no_new_unused_volumes <the unused volumes before the deployments>
+check_no_new_unused_volumes() {
+    [[ "$(unused_volumes)" == "$1" ]] || fail "the deployments left Docker volumes behind that nothing uses"
+}
+
 main() {
     write_fake_tools
     docker network create "$NETWORK" >/dev/null
     start_registry
 
-    local good marked broken unloadable
+    local good marked broken unloadable unused_volumes_before
     good="$(publish_image "$SOURCE_IMAGE" good)"
     marked="$(publish_variant marked $'USER root\nRUN touch '"${IMAGE_PAGE_DIR}/${MARKER}"$'\nUSER tyler')"
     broken="$(publish_variant broken 'ENTRYPOINT ["false"]')"
-    unloadable="$(publish_variant unloadable $'USER root\nRUN echo "{" >'"${IMAGE_CADDYFILE}"$'\nUSER tyler')"
+    unloadable="$(publish_variant unloadable \
+        $'USER root\nRUN echo "'"$UNLOADABLE_CADDYFILE"$'" >'"${IMAGE_CADDYFILE}"$'\nUSER tyler')"
 
-    check_refuses_to_deploy "$good" "the data volume mounted"
+    check_refuses_to_deploy "$good" "the data volume mounted" "$UNMOUNTED_VOLUME_REFUSAL"
     mount_data_volume
-    check_refuses_to_deploy "$good" "a web folder"
+    check_refuses_to_deploy "$good" "a web folder" "$MISSING_WEB_FOLDER_REFUSAL"
     start_proxy
+    unused_volumes_before="$(unused_volumes)"
 
     deploy "$good" || fail "the first deployment failed"
     check_backend_runs "$good"
@@ -207,7 +283,12 @@ main() {
     check_backend_runs "$marked"
     check_serves_page 200
     check_rolls_back "$broken" "that cannot start" "$marked"
-    check_rolls_back "$unloadable" "whose Caddy configuration does not load" "$marked"
+    check_keeps_backend_container "$unloadable" "$marked"
+    check_refuses_stopped_proxy "$good" "$marked"
+    check_mends_cut_off_deployment "$broken" "$marked"
+    # This one damages the host's Caddyfile, so it comes last.
+    check_reports_incomplete_rollback "$broken" "$marked"
+    check_no_new_unused_volumes "$unused_volumes_before"
     echo "Deployment test passed."
 }
 

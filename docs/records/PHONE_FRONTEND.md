@@ -33,6 +33,7 @@ This tracker covers issue #123: running the frontend on iPhone and Android as a 
 | D19 | 2026-12-05 | The built frontend and Caddy's configuration reach the host in the backend's image. That is option A of [Q2](#q2-to-q4-decided-as-d19-to-d21). |
 | D20 | 2026-12-05 | The host's first boot starts Caddy, as before. A host that exists is created again once for PR C. That is option A of [Q3](#q2-to-q4-decided-as-d19-to-d21). |
 | D21 | 2026-12-05 | A phone opens the one name that the host has: `api.` followed by the domain. That is option A of [Q4](#q2-to-q4-decided-as-d19-to-d21). |
+| D22 | 2026-12-06 | A deployment has Caddy load the new configuration before it stops the old backend, and not after. A configuration that does not load then leaves the backend alone. This changes the order in answer 2 of the [design for PR C](#pr-c). It is option C of finding 4 of the review of PR C, decided with the other findings in the words "fix the comment as all as proposed". |
 
 ### Points in #123 the maintainer has not confirmed
 
@@ -160,7 +161,7 @@ The PR C design says how the server gets the same two files. In both places Cadd
 
 ### PR C
 
-It changes what a deploy ships. The design below was written in step 16, and the maintainer approved it on 2026-12-05 (D18). Its three questions were decided as it proposed ([D19 to D21](#q2-to-q4-decided-as-d19-to-d21)). It stands here as it was approved. The [execution record](#2026-12-05-steps-17-and-18-the-server-serves-the-page) says where the code differs from it.
+It changes what a deploy ships. The design below was written in step 16, and the maintainer approved it on 2026-12-05 (D18). Its three questions were decided as it proposed ([D19 to D21](#q2-to-q4-decided-as-d19-to-d21)). It stands here as it was approved. The [execution record](#2026-12-05-steps-17-and-18-the-server-serves-the-page) says where the code differs from it. D22 changed the order of a deployment afterwards: steps 2 and 3 of answer 2 change places, and a failed step 3 no longer starts the previous image, because the backend was not stopped.
 
 **How it is today.** The host runs two containers on one Docker network.
 

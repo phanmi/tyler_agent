@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Runs on the EC2 host as root, through SSM. Replaces the web folder that Caddy serves and the
 # backend container with what the given image holds, as one version. If Caddy does not load the
-# new configuration or the new backend does not become healthy, it restores the previous web
-# folder and the previous image.
+# new configuration, it puts the previous web folder back and leaves the backend alone. If the
+# new backend does not become healthy, it restores the previous web folder and the previous
+# image.
 #
 # The output reaches public GitHub Actions logs, so this prints neither the token nor container
 # logs. Container logs are in CloudWatch.
@@ -25,7 +26,14 @@ readonly TOKEN_PARAMETER="/tyler/access-token"
 readonly LOG_GROUP="/tyler/containers"
 
 # The web folder holds the page and Caddy's configuration, as the image has them. Caddy sees the
-# web root under the same path as the host does (start-proxy-on-host.sh).
+# web root under the same path as the host does (start-proxy-on-host.sh). A deployment keeps two
+# more folders beside it:
+#   web.new       the copy out of the new image, until put_new_web_in_place moves it in
+#   web.previous  the folder that was in place, until the new backend has become healthy
+# Both are gone when a deployment ends, whether it succeeded or rolled back. A deployment that
+# was stopped on the way can leave either behind, or leave web.previous and no web folder. The
+# next deployment mends that before it goes on (recover_web_folder, copy_web_from_image,
+# put_new_web_in_place).
 readonly IMAGE_WEB_DIR="/app/web"
 readonly WEB_DIR="${WEB_ROOT}/web"
 readonly NEW_WEB_DIR="${WEB_ROOT}/web.new"
@@ -41,6 +49,7 @@ readonly REQUEST_TIMEOUT_SECONDS=10
 readonly POLL_SECONDS=2
 readonly STOP_GRACE_SECONDS=30
 readonly LOG_HINT="See the ${CONTAINER} and ${PROXY_CONTAINER} streams in the ${LOG_GROUP} CloudWatch log group."
+readonly PROXY_NOT_RESTORED="Caddy did not load the previous configuration again, so the rollback is not complete."
 readonly LOCK_FILE="/run/tyler-deploy.lock"
 
 fail() {
@@ -62,11 +71,27 @@ require_data_volume() {
     mountpoint --quiet "$DATA_MOUNT" || fail "${DATA_MOUNT} is not mounted"
 }
 
+# A deployment that was stopped while it replaced the web folder leaves none, and the previous
+# one beside it. That one is put back, so that this deployment starts from it.
+recover_web_folder() {
+    [[ ! -d "$WEB_DIR" && -d "$PREVIOUS_WEB_DIR" ]] || return 0
+    mv "$PREVIOUS_WEB_DIR" "$WEB_DIR"
+    echo "The last deployment was cut off, so the previous web folder was put back."
+}
+
 # A host from before Caddy served the page has no web folder, and its Caddy could not see one.
 # Stopping here leaves that host's backend running.
 require_web_folder() {
     [[ -d "$WEB_DIR" ]] \
         || fail "${WEB_DIR} is missing, so this host cannot serve the page. Create the host again as infra/aws/README.md says."
+}
+
+# Only a running Caddy can load the new configuration. Stopping here changes nothing on the host.
+require_running_proxy() {
+    local running
+    running="$(docker container inspect --format '{{.State.Running}}' "$PROXY_CONTAINER" 2>/dev/null || true)"
+    [[ "$running" == "true" ]] \
+        || fail "the ${PROXY_CONTAINER} container is not running, so it cannot load the new configuration. Nothing was changed. ${LOG_HINT}"
 }
 
 pull_image() {
@@ -76,13 +101,14 @@ pull_image() {
 }
 
 # Copies the web folder out of the image, beside the one in use. The container is only created
-# and never started. A deployment that was cut off can have left a copy behind.
+# and never started. Docker gives it a volume for the image's data folder, which goes with it.
+# A deployment that was cut off can have left a copy behind.
 copy_web_from_image() {
     local holder copied=true
     rm -rf "$NEW_WEB_DIR"
     holder="$(docker create "$IMAGE")"
     docker cp "${holder}:${IMAGE_WEB_DIR}" "$NEW_WEB_DIR" >/dev/null 2>&1 || copied=false
-    docker rm "$holder" >/dev/null
+    docker rm --volumes "$holder" >/dev/null
     [[ "$copied" == true ]] \
         || fail "could not copy ${IMAGE_WEB_DIR} out of the image. An image from before the page was added has no such folder."
 }
@@ -125,8 +151,8 @@ load_proxy_configuration() {
 }
 
 # The previous web folder stays beside the new one until the deployment has succeeded, so that
-# roll_back does not depend on what the previous image holds. A deployment that was cut off can
-# have left an older one behind.
+# restore_previous_web does not depend on what the previous image holds. A deployment that was
+# cut off can have left an older one behind.
 put_new_web_in_place() {
     rm -rf "$PREVIOUS_WEB_DIR" \
         && mv "$WEB_DIR" "$PREVIOUS_WEB_DIR" \
@@ -134,12 +160,22 @@ put_new_web_in_place() {
         && load_proxy_configuration
 }
 
-# Does nothing when the web folder was not replaced yet.
+# Undoes put_new_web_in_place. The folder that failed is moved away first and removed last, so
+# that a stop in between leaves what recover_web_folder mends. Fails when Caddy did not load the
+# previous configuration.
 restore_previous_web() {
-    [[ -d "$PREVIOUS_WEB_DIR" ]] || return 0
-    rm -rf "$WEB_DIR"
-    mv "$PREVIOUS_WEB_DIR" "$WEB_DIR"
-    load_proxy_configuration || echo "Caddy did not load the previous configuration again." >&2
+    mv "$WEB_DIR" "$NEW_WEB_DIR" \
+        && mv "$PREVIOUS_WEB_DIR" "$WEB_DIR" \
+        && rm -rf "$NEW_WEB_DIR" \
+        && load_proxy_configuration
+}
+
+# Ends the script after Caddy did not load the new configuration. Caddy still runs the previous
+# one and the backend was not touched, so only the web folder goes back.
+keep_previous_version() {
+    local reason="Caddy did not load the new configuration"
+    restore_previous_web || fail "${reason}. ${PROXY_NOT_RESTORED} ${LOG_HINT}"
+    fail "${reason}, so the previous web folder was put back and the backend was not touched. ${LOG_HINT}"
 }
 
 # Prints the HTTP status, or 000 when nothing answered.
@@ -164,39 +200,45 @@ remove_failed_backend() {
     docker rm --force "$CONTAINER" >/dev/null 2>&1 || true
 }
 
-# Brings back the previous web folder and the previous image, and ends the script: the deployment
-# has failed whether or not they come back. The second argument says what failed.
+# Ends the script after the new image did not become healthy: the deployment has failed whether
+# or not the previous version comes back. Brings back the previous web folder and the given
+# previous image, and says which of the two did not come back.
 roll_back() {
-    local previous="$1" reason="$2"
+    local previous="$1" reason="the new image did not become healthy" proxy_note=""
     remove_failed_backend
-    restore_previous_web
-    [[ -n "$previous" ]] || fail "${reason} and there is no previous image. ${LOG_HINT}"
+    restore_previous_web || proxy_note=" ${PROXY_NOT_RESTORED}"
+    [[ -n "$previous" ]] || fail "${reason} and there is no previous image.${proxy_note} ${LOG_HINT}"
     echo "${reason^}. Restoring ${previous}"
-    if start_backend "$previous" && wait_until_ready; then
-        fail "${reason}, so the previous version was restored. ${LOG_HINT}"
+    if ! { start_backend "$previous" && wait_until_ready; }; then
+        fail "${reason}, and the previous image did not become healthy either, so the backend is down.${proxy_note} ${LOG_HINT}"
     fi
-    fail "${reason}, and the previous image did not become healthy either, so the backend is down. ${LOG_HINT}"
+    [[ -z "$proxy_note" ]] || fail "${reason}. The previous image runs again.${proxy_note} ${LOG_HINT}"
+    fail "${reason}, so the previous version was restored. ${LOG_HINT}"
 }
 
 main() {
     take_deployment_lock
     require_data_volume
+    recover_web_folder
     require_web_folder
+    require_running_proxy
     pull_image
     copy_web_from_image
     read_access_token
+
+    # Caddy loads the new configuration while the old backend still runs, so one that does not
+    # load costs no time without the backend.
+    if ! put_new_web_in_place; then
+        keep_previous_version
+    fi
 
     local previous
     previous="$(current_image)"
     if [[ -n "$previous" ]]; then
         stop_backend
     fi
-
-    if ! put_new_web_in_place; then
-        roll_back "$previous" "Caddy did not load the new configuration"
-    fi
     if ! { start_backend "$IMAGE" && wait_until_ready; }; then
-        roll_back "$previous" "the new image did not become healthy"
+        roll_back "$previous"
     fi
 
     rm -rf "$PREVIOUS_WEB_DIR"

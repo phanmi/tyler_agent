@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Sourced by smoke-test-image.sh and test-deploy-on-host.sh: how the two start and reach the
-# Caddy container that serves the page in front of the backend. The script that sources this
-# file defines fail().
+# Caddy container that serves the page in front of the backend, and how they print a container's
+# log when a check fails. The script that sources this file defines fail().
 
 PROXY_SUPPORT_DIR="$(dirname "${BASH_SOURCE[0]}")"
 readonly PROXY_SUPPORT_DIR
@@ -16,6 +16,15 @@ readonly PROXY_URL="https://${PROXY_SITE_HOST}"
 readonly PROXY_HTTPS_PORT=18443
 readonly PROXY_READY_TIMEOUT_SECONDS=60
 readonly PROXY_REQUEST_TIMEOUT_SECONDS=10
+readonly LOG_TAIL_LINES=60
+
+# Prints the end of a container's log to the error output, and nothing for a container that is
+# not there. A container's two outputs are joined: Caddy writes its whole log to its error output.
+print_container_log() {
+    if docker container inspect "$1" >/dev/null 2>&1; then
+        docker logs "$1" 2>&1 | tail -n "$LOG_TAIL_LINES" >&2 || true
+    fi
+}
 
 # Prints the Caddy image that the host runs, so that the tests run the same version.
 host_caddy_image() {

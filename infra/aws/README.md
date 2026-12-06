@@ -58,6 +58,8 @@ The first boot sets up how Caddy runs, and Terraform does not apply a change of 
 
 A host that was created before Caddy served the page has to be replaced once. A deployment to such a host stops before it changes anything, and says that `/opt/tyler/web` is missing.
 
+A deployment also stops, with nothing changed, when the host's Caddy container is not running. The `caddy` stream in the `/tyler/containers` CloudWatch log group says why it stopped. A new host starts Caddy on its first boot.
+
 ## Replace the access token
 
 Every deployment reads the token from the parameter and starts the backend with it. So write a new value, and deploy again:
