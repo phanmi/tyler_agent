@@ -934,3 +934,57 @@ The maintainer asked for the work to be committed and pushed, and for a PR.
   6. **The test that a deployment refuses a host without a web folder passes without the refusal.** Without it the deployment fails a little later, for another reason, and the test asks only whether it failed.
   7. **The new checks were not shown to fail without what they check.** The record of steps 17 and 18 says so. `CLAUDE.md` asks for it, and it needs Docker.
   8. **The smoke test copies the web folder out of the image with its own three lines,** which repeat the deployment script's. The deployment script is sent to the host as one file, so it cannot share a helper.
+
+### 2026-12-06 PR C: the findings are decided, and the other review
+
+PR C is [#138](https://github.com/phanmi/tyler_agent/pull/138).
+
+- **The PC check, part 2.** On the PR as it was opened, CI's "Windows packaged smoke" job passed. "Build and test" and "Backend container smoke" passed too. That was the first run of the image build and of the two test scripts, and the job's log has the two refusals, two deployments and both rollbacks.
+- **The maintainer decided the eight findings,** with "A" under findings 1 to 3 on the PR, and then for all in the words "fix the comment as all as proposed". For the other review they said to read its comments "and fix them if valid".
+
+| | Finding | Decision | What was done |
+|---|---|---|---|
+| 1 | A deployment that is cut off between the two moves leaves the host without a web folder. | A | A deployment starts with `recover_web_folder`: when the web folder is missing and the previous one is there, it puts that one back. `restore_previous_web` now moves the failed folder away and removes it last, so a stop on its way leaves the same state. |
+| 2 | The deployment test does not print Caddy's log. | A | `print_container_log` is in `proxy-test-support.sh`, and both test scripts use it. |
+| 3 | A host whose Caddy is not running gets its backend stopped. | A | `require_running_proxy` refuses such a host before anything is pulled or changed. |
+| 4 | A configuration that does not load costs a moment without the backend. | C (D22) | Caddy loads the new configuration while the old backend still runs. When it does not load, `keep_previous_version` puts the web folder back and ends the script, and the backend is not touched. |
+| 5 | Every deployment leaves an unused Docker volume. | A | `docker rm --volumes`, in the deployment script and in the smoke test. The clean-up of the two test scripts does the same. |
+| 6 | The test of a refusal passes without the refusal. | A | `check_refuses_to_deploy` looks for the reason in what the deployment printed, for each refusal. |
+| 7 | The new checks were not shown to fail. | A | Shown in CI on a throwaway branch. See below. |
+| 8 | The smoke test repeats the deployment script's copy. | A: won't fix | The deployment script is sent to the host as one file, so it cannot share a helper. |
+
+- **The other review** was an automated one, of the PR as it was opened. Four of its five findings are findings 1, 2, 5 and 6 above. It asked for two things more in them, and both were done: a test for a deployment that was cut off, and a check that the deployments leave no volume behind. Its fifth finding is new:
+  - **A rollback that says more than it did.** When Caddy did not load the previous configuration again, the script printed a line about it, went on, and ended with "the previous version was restored".
+  - **Checked against the code:** it holds. How it can happen, as the agent sees it: Caddy stops between the two loads, which a small host short of memory can do to it while the new backend starts, or the previous `Caddyfile.server` was changed on the host.
+  - **Fixed:** `restore_previous_web` fails when the load fails, and `roll_back` then says that the rollback is not complete, whether or not the previous image came back.
+  - **Not done, and why:** the review also asked that a rollback checks the page and `/api` through Caddy before it says "restored". A load that succeeded is Caddy's own word that it runs the configuration, and a deployment does not change the network between Caddy and the backend. The script would also need the host's public name, which it does not have. A deployment that succeeds has no such check either. This is the agent's judgement, made because the maintainer asked for the valid findings to be fixed.
+- **The deployment test has five new checks:**
+  - a Caddy that is stopped is refused, and the backend that ran before still runs;
+  - an image whose configuration does not load leaves the backend's container the same one;
+  - a deployment after one that was cut off rolls back to the previous page;
+  - a rollback over a damaged previous configuration says that it is not complete;
+  - the deployments leave no Docker volume that nothing uses.
+- **Tried on the development machine:** `bash -n` on every script in `deploy/`. The deployment script ran with stand-ins for `docker`, `aws`, `curl`, `flock` and `mountpoint` in fifteen cases: the eight of the first record, and seven for the changes above. This shows the script's own flow, and nothing about Docker or Caddy.
+- **CI on the fixes:** "Build and test" and "Backend container smoke" passed. The job's log has one line for each new case: the stopped Caddy refused, the configuration that did not load with the backend not touched, the previous web folder put back after a cut-off, and the rollback that is not complete.
+- **Shown to fail** (finding 7). A throwaway branch, the PR's branch with one commit on top, had a CI job for each thing to break. A job broke one thing, built the image, ran the two scripts, and passed only when the scripts' last failure had the expected words. Its draft PR was [#139](https://github.com/phanmi/tyler_agent/pull/139), which is closed, and the branch is deleted. Each job's log was read:
+
+| What was broken | The check that failed, as the scripts printed it |
+|---|---|
+| Nothing | None: both scripts passed. |
+| The image without `SERVER_FORWARD_HEADERS_STRATEGY` | `signing in through Caddy returned HTTP 403` |
+| `Caddyfile.server` without the import of `logging.caddy` | `Caddy's log holds the access token` |
+| `site.caddy` without the `Content-Security-Policy` header | `Caddy served the page without a Content-Security-Policy header` |
+| `restore_previous_web` does nothing | `Caddy serves another image's page: HTTP 404 for the marker file, and not 200` |
+| No `require_data_volume` | `a deployment to a host without the data volume mounted did not say: /var/lib/tyler is not mounted` |
+| No `require_web_folder` | `a deployment to a host without a web folder did not say: /opt/tyler/web is missing` |
+| No `require_running_proxy` | `a deployment to a host without a running Caddy did not say: the caddy container is not running` |
+| No `recover_web_folder` | `Caddy answered HTTP 404 for the page`, after the deployment refused the host |
+| The old order: the backend is stopped before Caddy loads | `the backend was started again for a Caddy configuration that does not load` |
+| A rollback does not say that Caddy's previous configuration did not load | `a deployment whose rollback cannot load Caddy's previous configuration did not say: the rollback is not complete` |
+| `docker rm` without `--volumes` | `the deployments left Docker volumes behind that nothing uses` |
+
+- **Two things that these runs showed besides:**
+  - A deployment test that fails prints Caddy's log, with the reason of the load that failed. That is the fix of finding 2 at work.
+  - What `caddy reload` prints inside the container does reach Caddy's own log. That could not be tried without Docker.
+- **Not shown to fail:** the two checks that were there before this work and that it only moved, and the check that `/api` through Caddy needs the token. Taking the token check out of the backend would break the checks before it too.
+- **Still not run:** anything on AWS, and part 1 of the PC check.
