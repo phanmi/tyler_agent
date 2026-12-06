@@ -918,3 +918,18 @@ The maintainer approved the design on 2026-12-05, in the words "approve the desi
 - **Parts 1 and 2 of the PC check.** This PR changes nothing that the desktop app runs.
 
 **A possible change, not made.** The deployment could have Caddy load the new configuration before it stops the old backend. A configuration that does not load would then cost no moment without the backend. The design has the other order, and it was approved, so the code follows it. The suggestion is the agent's.
+
+### 2026-12-06 Before PR C: the review, and the PR is opened
+
+The maintainer asked for the work to be committed and pushed, and for a PR.
+
+- **Two commits** went to the branch: the PowerShell line of the phone guide, and steps 17 and 18 with this record.
+- **`/code-review` ran on the branch** and made eight findings. Each was checked against the code, and each can happen as described. The maintainer decides each, so none is fixed, and each is a comment on the PR with its options:
+  1. **A deployment that is cut off between the two moves of the web folder leaves the host without one.** The next deployment then refuses the host and says to create it again, where moving the previous folder back would mend it. The time between the two moves is very short. A rollback has the same gap, and a longer one, between removing the new folder and moving the previous one back.
+  2. **When the deployment test fails, it does not print Caddy's log.** The line that should print it sends the log's stream to nowhere. So a reload that fails in CI cannot be explained from CI's output.
+  3. **A host whose Caddy container is not running gets its backend stopped,** and the deployment then says that Caddy did not load the configuration. The script does not look for the container before it stops the backend. This happens, for example, when the first boot could not pull Caddy's image: the placeholder is written before the container is started.
+  4. **A Caddy configuration that does not load costs a moment without the backend.** This is the order of the approved design, and the record of steps 17 and 18 has it as a possible change. The review adds a third way: check the new configuration before the backend is stopped.
+  5. **Every deployment leaves an unused Docker volume on the host.** The image declares `/data` as a volume, so the container that the web folder is copied out of gets one, and removing the container keeps it. The smoke test does the same.
+  6. **The test that a deployment refuses a host without a web folder passes without the refusal.** Without it the deployment fails a little later, for another reason, and the test asks only whether it failed.
+  7. **The new checks were not shown to fail without what they check.** The record of steps 17 and 18 says so. `CLAUDE.md` asks for it, and it needs Docker.
+  8. **The smoke test copies the web folder out of the image with its own three lines,** which repeat the deployment script's. The deployment script is sent to the host as one file, so it cannot share a helper.
