@@ -1,0 +1,23 @@
+--- a/deploy/deploy-on-host.sh	2026-12-06 15:06:17.131827400 -0500
++++ b/deploy/deploy-on-host.sh	2026-12-06 15:06:25.348802900 -0500
+@@ -226,17 +226,14 @@
+     copy_web_from_image
+     read_access_token
+ 
+-    # Caddy loads the new configuration while the old backend still runs, so one that does not
+-    # load costs no time without the backend.
+-    if ! put_new_web_in_place; then
+-        keep_previous_version
+-    fi
+-
+     local previous
+     previous="$(current_image)"
+     if [[ -n "$previous" ]]; then
+         stop_backend
+     fi
++    if ! put_new_web_in_place; then
++        roll_back "$previous"
++    fi
+     if ! { start_backend "$IMAGE" && wait_until_ready; }; then
+         roll_back "$previous"
+     fi
