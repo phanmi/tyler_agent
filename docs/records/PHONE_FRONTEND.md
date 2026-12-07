@@ -1172,3 +1172,27 @@ The automated review of the head with D25's fix raised finding 3 of the entry be
   - **Not covered:** the time between a cut-off and the next deployment.
   - **Whether that meets the criterion is the maintainer's to say.** The follow-up issue for the time in between is still only offered.
 - **Still not run:** anything on AWS, and part 1 of the PC check.
+
+### 2026-12-06 PR C: the test holds the backend back
+
+The automated review of the head with D26's fix raised finding 4 of the entry before this one on #138 too, and named the pause as a way to do it.
+
+- **Decided:** A for finding 4, in the words "A, fix it, commit and push, reply to the comments". It changes the test only, so the plan gets no decision row for it.
+- **What was done,** in `deploy/test-deploy-on-host.sh`:
+  - **The test pauses the backend that the killed recovery started,** right after the kill. A paused container runs for Docker, and does not answer.
+  - **The stand-in for docker lets it go on when a deployment asks for the backend's restart count.** In the deployment script only the wait for a backend asks for it.
+  - **Without the wait nothing lets the backend go on.** The check then fails whatever the times are.
+  - **The check has a function of its own,** `check_waits_for_backend_left_starting`. The check for a recovery that was killed before `docker run` is as it was in D25.
+- **What stays:** the moment between Docker's start of the container and the pause. The backend starts a Java process and the Python worker before it answers, and the pause is the test's next command after the kill.
+- **Tried on the development machine:** `bash -n` on the test script, and nothing else, as the maintainer said for the round before.
+- **Shown to fail,** as before. The draft PR of the throwaway branch was [#144](https://github.com/phanmi/tyler_agent/pull/144), which is closed, and the branch is deleted. Each job's log was read:
+
+| What was broken | The check that failed, as the scripts printed it |
+|---|---|
+| Nothing | None: both scripts passed. The third deployment's wait let the paused backend go on, and it answered when that deployment ended. |
+| A running container of the image from before is taken as restored | At the recovery that left its backend starting: `the backend answered HTTP 000` |
+| As before D25: the page goes back first, and the backend after it | At the recovery that was cut off before `docker run`: `expected` the image from before `to be running, found no backend container` |
+
+- **The review of #144 found no issues.** It was read before #144 was closed.
+- **#123's criterion** is as in the entry before this one. Whether it is met is the maintainer's to say, and the follow-up issue for the time between a cut-off and the next deployment is still only offered.
+- **Still not run:** anything on AWS, and part 1 of the PC check.
