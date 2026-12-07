@@ -223,7 +223,7 @@ A cut-off request says nothing about the message: the backend finishes a run who
 
 The composer stays closed until the page has one of these answers. A question that gets none changes nothing on the screen: its request failed, or something other than the backend answered it. It is asked again when the user comes back to the page, when the browser reports the network back, or on **Try again**. A question that still waits when the user comes back is cancelled and asked anew, because a phone that put the page to sleep can leave it waiting for ever. The text of the conversation decides nothing. It cannot tell a message that never arrived from one whose run failed, nor two messages with the same words from one.
 
-One more case is not covered. A message that was given back can show in the composer again after a visit to another screen, which is [#134](https://github.com/phanmi/tyler_agent/issues/134).
+**A message that is given back** starts a new composer, and is that composer's draft from then on. The composer tells `App` once it has the text, and `App` forgets it. The chat screen is taken down while Workouts or Settings is open, so the way back to Chat mounts a new composer, and that one starts empty, as it does for every draft. A message that is given back while another screen is open waits in `App` for the composer that the way back mounts.
 
 CSS lives in `frontend/src/styles/`: `tokens.css` defines shared design values; `theme.css` supplies base and component styles; `layout.css` arranges the application shell; `chat.css` and `workout.css` style their respective pages, `settings.css` the provider settings card, and `session.css` the token screen and the sign-out card.
 

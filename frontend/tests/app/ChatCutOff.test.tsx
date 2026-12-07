@@ -18,6 +18,7 @@ vi.mock('../../src/api', async (importOriginal) => {
     sendMessage: vi.fn(),
     loadMessageOutcome: vi.fn(),
     loadFoodByDate: vi.fn(),
+    loadUserInfo: vi.fn(),
   }
 })
 vi.mock('react-calendar', () => ({ default: () => null }))
@@ -68,6 +69,8 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn()
   vi.mocked(api.loadLlmSettings).mockRejectedValue(new Error('not needed here'))
   vi.mocked(api.loadFoodByDate).mockResolvedValue([])
+  // The profile of the Settings screen, which some tests pass through.
+  vi.mocked(api.loadUserInfo).mockRejectedValue(new Error('not needed here'))
   vi.mocked(api.sendMessage).mockRejectedValue(new api.ChatCutOffError())
   // The first read is the one at start-up, before anything was sent.
   vi.mocked(api.loadChatHistory).mockResolvedValueOnce([])
@@ -76,6 +79,8 @@ afterEach(() => {
   cleanup()
   vi.mocked(api.loadChatHistory).mockReset()
   vi.mocked(api.loadMessageOutcome).mockReset()
+  // A test can leave an answer of its chat request unused.
+  vi.mocked(api.sendMessage).mockReset()
   vi.useRealTimers()
   restorePageVisibility()
 })
@@ -366,4 +371,56 @@ it('asks again when the user comes back to the page after a question without an 
 
   expect(screen.queryByRole('alert')).toBeNull()
   expect(screen.getByText('Recorded two eggs.')).toBeTruthy()
+})
+
+// A message that was given back is the composer's own draft from then on (#134). The chat screen
+// is taken down while Settings or Workouts is open, so the way back to Chat mounts a new composer.
+async function open(view: 'Chat' | 'Settings') {
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(view) }))
+  })
+}
+
+const NOTHING_WAS_SAVED: api.MessageOutcome = { state: 'failed', saved: false }
+
+it.each<[string, () => Promise<void> | void]>([
+  [
+    'sent it and got an answer',
+    async () => {
+      await send('two eggs')
+      expect(screen.getByText('Recorded two eggs.')).toBeTruthy()
+    },
+  ],
+  ['changed it', () => void fireEvent.change(composer(), { target: { value: 'two eggs and toast' } })],
+  ['deleted it', () => void fireEvent.change(composer(), { target: { value: '' } })],
+  // A draft does not outlast the chat screen, given back or typed.
+  ['left it as it was', () => {}],
+])('shows a given-back message once: the message field is empty back in Chat after the user %s', async (_, use) => {
+  vi.mocked(api.sendMessage).mockRejectedValueOnce(new api.ChatCutOffError()).mockResolvedValueOnce(ANSWERED.reply)
+  vi.mocked(api.loadMessageOutcome).mockResolvedValue(NOTHING_WAS_SAVED)
+  await openAppAndSend('two eggs')
+  expect(composer().value).toBe('two eggs')
+
+  await use()
+  await open('Settings')
+  await open('Chat')
+
+  expect(composer().value).toBe('')
+})
+
+// The answer about the message can come while another screen is open. No composer is there to
+// take the text then, so the text waits for the one that the way back to Chat mounts.
+it('keeps a message that was given back while another screen was open, until Chat is open again', async () => {
+  const outcome = deferred<api.MessageOutcome>()
+  vi.mocked(api.loadMessageOutcome).mockReturnValue(outcome.promise)
+  await openAppAndSend('two eggs')
+  await open('Settings')
+  await act(async () => {
+    outcome.resolve(NOTHING_WAS_SAVED)
+  })
+
+  await open('Chat')
+
+  expect(composer().value).toBe('two eggs')
+  expect(composer().disabled).toBe(false)
 })

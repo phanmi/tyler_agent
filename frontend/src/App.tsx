@@ -59,7 +59,15 @@ export default function App({ onSignOut }: AppProps) {
   // `returns` is the composer's key, so a new value mounts a composer whose draft starts as
   // `text`. The composer is closed from sending until the message is settled, so the draft that
   // the new composer replaces is always empty.
+  // `text` is App's only until a composer has started with it. That is at once, or on the way
+  // back to Chat when the message was given back while another screen was open. The composer
+  // then says so, and App forgets the text: a composer that mounts later, after a visit to
+  // another screen, would otherwise start with a message that was sent or changed long ago.
   const [returnedDraft, setReturnedDraft] = useState({ text: '', returns: 0 })
+  const forgetReturnedText = useCallback(
+    () => setReturnedDraft((draft) => (draft.text ? { ...draft, text: '' } : draft)),
+    [],
+  )
 
   // After a cut-off chat the page asks the backend what became of that one message, and does
   // what the answer calls for (cutOffOutcome.ts). The question waits on the backend until the
@@ -256,6 +264,7 @@ export default function App({ onSignOut }: AppProps) {
                 <MessageInput
                   key={returnedDraft.returns}
                   initialText={returnedDraft.text}
+                  onInitialTextTaken={forgetReturnedText}
                   onSend={(text) => void handleSend(text)}
                   disabled={isLoading || isHistoryLoading || recoveryPhase !== 'idle'}
                   thinking={isLoading || isHistoryLoading}

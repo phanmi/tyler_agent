@@ -1544,3 +1544,23 @@ Step 23 is next.
   - **The links** of the documents.
 - **Not checked:** a real phone. Whether a phone leaves a request waiting at all is still [not known](#not-known-yet).
 - **Documents:** the developer guide's paragraph on what became of the message.
+
+### 2026-12-07 PR D: step 23, a given-back message shows once
+
+The maintainer started the step with the same words, "A, commit and push step 22, then start step 23". A message that was given back no longer comes back into the message field after a visit to another screen (#134).
+
+- **What was built,** as D31 and answer 6 of the design have it:
+  - **`MessageInput`** tells `App` once it has started with the text that it was given. It does so in an effect after the mount, because it changes `App`'s state.
+  - **`App`** then forgets the text. The composer's key stays as it is, so the composer that has the text is not mounted anew.
+- **What the agent chose:** `App` forgets the text when a composer has it, and not when it gives the text back. The answer about a message can come while Workouts or Settings is open, and no composer is there then. The text waits in `App` for the composer that the way back to Chat mounts.
+- **How it was checked:**
+  - **`npm run check`:** 175 UI tests in 14 files and the script tests passed, with the format, lint and type checks clean, and the build ran.
+  - **The test of #134,** in `ChatCutOff.test.tsx`: a message is given back, and the user sends it and gets an answer, or changes it, or deletes it, or leaves it as it is. After a visit to Settings the message field is empty in all four cases.
+  - **One more test:** a message that is given back while Settings is open is in the message field when Chat is open again.
+  - **Each was shown to fail without its code.** Three changes were made, one at a time, and taken back. With an `App` that never forgets, and with a composer that never says that it has the text, the four cases fail. That is the code as it was before this step. With an `App` that forgets by itself, before a composer has the text, the one other test fails.
+  - **A fault in the tests' own setup came out on the way.** A test that left an answer of its stand-in chat request unused passed that answer on to the next test. The stand-in is now emptied after each test.
+  - **The links** of the documents.
+- **Not checked:** a real browser or phone.
+- **Documents:** the developer guide says who has a given-back message, and no longer lists #134 as not covered.
+
+Step 24 is next.
