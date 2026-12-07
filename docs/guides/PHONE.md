@@ -110,23 +110,23 @@ Tyler has the same screens as the desktop app, and the [README](../../README.md#
 
 ## When the connection is lost during a chat
 
-A phone loses its connection when it goes to sleep or changes networks. The server goes on with a message that it has received. When that work succeeds, it saves the answer. So Tyler does not ask you to send the message again. It loads the conversation and the day's food records from the server, and says what it found:
+A phone loses its connection when it goes to sleep or changes networks. The server goes on with a message that it has received. When that work succeeds, it saves the answer. So Tyler does not ask you to send the message again. It asks the server what became of that message, and then shows one of these:
 
-| Tyler says | What to do |
+| Tyler shows | What it means, and what to do |
 |---|---|
-| `The connection was lost. Loading the conversation again...` | Wait. The message field stays closed until the conversation is loaded. |
-| `The connection was lost while Tyler was answering. The conversation above is what the server has saved.` | Nothing, as a rule: the answer is in the conversation. If you had sent the same words twice in a row, read on below this table. |
-| `The connection was lost, and Tyler did not answer your message. It is back in the message field.` | Your message is in the message field again. Do not send it yet. Read on below this table first: the server may have saved something from it already. |
-| `The connection was lost, and the conversation could not be loaded again.` | Tap **Try again**. Tyler also tries when you come back to it, and when the phone has its connection back. While the server is still working on a long answer, loading fails, so wait a little before the next try. |
+| `Checking with the server what became of your message...` | Wait. The server answers when it has finished with the message, so this can take as long as an answer does. The message field stays closed meanwhile. |
+| Tyler's answer, and nothing about your message | The server answered your message. There is nothing to do. |
+| `Tyler could not finish your message, and some of it may already be saved. Check the Calendar before sending it again.` | The server worked on your message and failed, and it may have saved something first. Your message is still in the conversation, and not in the message field. Read on below this table before you write it again. |
+| `Tyler could not finish your message, and nothing of it was saved. It is back in the message field.` | Send it again when you like. |
+| `Your message did not reach the server. It is back in the message field.` | Send it again when you like. |
+| `The server cannot tell what became of your message. Check the conversation and the Calendar before sending it again. It is back in the message field.` | The server has no record of the message. That happens when it was restarted after you sent the message, and it may have worked on the message before. Tyler has loaded the conversation and the day's food records again. Read on below this table before you send the message. |
+| `Tyler could not find out what became of your message.` | The server could not be asked. Tap **Try again**. Tyler also asks when you come back to it, and when the phone has its connection back. The message field stays closed until the server has answered. |
 
-Tyler chooses between the second line and the third by comparing your words with the last message that the server has saved. It cannot see what the server did with your message. So neither line says for certain what became of it:
+Tyler does the same when you come back to it while an answer is still on its way: it asks the server about the message in place of waiting for the answer.
 
-- **After "Tyler did not answer your message",** the server may still have saved something. It can save a food, a workout plan or a file, and then fail before it saves the answer.
-- **After "The conversation above is what the server has saved",** the answer above can belong to an earlier message, if you had sent the same words twice in a row. The later message may never have arrived. Or it arrived, and the server saved something from it and then failed. The conversation looks the same in both cases.
+Two of these lines ask you to check first: the one that says some of your message may already be saved, and the one that says the server cannot tell. **After either, do not send the message again before you have looked at what it may have saved.** Sent again, a message does a second time what is done already: it records a food twice, or adds the same lines to a file twice.
 
-So the conversation does not tell you what the message did. **Do not send the message again before you have looked at what it may have saved.** Sent again, a message does a second time what is done already: it records a food twice, or adds the same lines to a file twice.
-
-A message can save three kinds of things, and each has its own place to look:
+Both lines name the Calendar. A message can save three kinds of things, and each has its own place to look:
 
 - **Food records:** the **Calendar**.
 - **A workout plan:** **Workouts**.
@@ -139,8 +139,6 @@ Look in every place that your message could have changed:
 - **You cannot tell:** do not send it again.
 
 If a food record is there twice, delete one.
-
-[#133](https://github.com/phanmi/tyler_agent/issues/133) is for letting Tyler ask the server what became of a message.
 
 Closing Tyler and opening it again shows the conversation as the server has saved it.
 

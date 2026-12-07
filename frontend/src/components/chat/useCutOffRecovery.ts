@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 // - due: a reload is owed. It starts as soon as the page is visible, which is at once, or when
 //   the user comes back to a page that the phone had put away.
 // - loading: the reload is under way.
-// - failed: the reload did not succeed, and the screen may still differ from the server.
+// - failed: the reload did not succeed, and what became of the message is still not known.
 export type RecoveryPhase = 'idle' | 'due' | 'loading' | 'failed'
 
 export interface CutOffRecovery {
@@ -17,8 +17,9 @@ export interface CutOffRecovery {
  * Brings the screen back in line with the server after a chat request was cut off.
  *
  * A cut-off request leaves it unknown whether the server answered the message. The server
- * finishes a run whose request was dropped, and saves it, so the screen reads the server's state
- * again. It does not ask the user to send the message again, which could record a meal twice.
+ * finishes a run whose request was dropped, and saves it. So the page asks the server before it
+ * lets the user send anything: `reload` is that question, and what the caller does with its
+ * answer. Sending the message again without it could record a meal twice.
  *
  * How the phase changes: `recover` makes a reload due from any phase. A due reload starts when
  * the page is visible. It ends in idle, or in failed when `reload` rejects. A failed reload

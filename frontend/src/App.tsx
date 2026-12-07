@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ChatCutOffError, clearChatHistory, loadChatHistory } from './api'
+import { ChatCutOffError, clearChatHistory, loadChatHistory, loadMessageOutcome } from './api'
 import type { Message } from './types'
 import FoodCalendar from './components/food/FoodCalendar'
-import { cutOffNotice, endsWithAnswerTo } from './components/chat/cutOffOutcome'
+import { settleCutOff } from './components/chat/cutOffOutcome'
 import MessageBubble from './components/chat/MessageBubble'
 import MessageInput from './components/chat/MessageInput'
 import { useCutOffRecovery } from './components/chat/useCutOffRecovery'
@@ -48,32 +48,35 @@ export default function App({ onSignOut }: AppProps) {
   const [calendarOpen, setCalendarOpen] = useState(() => !isPhoneLayout())
 
   // recordsReloads: counts the times a run may have changed the day's food records: after an
-  // answer, and after the reload that follows a cut-off chat. The food calendar reads the day
-  // again when it goes up.
+  // answer, and after a cut-off chat whose run may have saved something. The food calendar
+  // reads the day again when it goes up.
   const [recordsReloads, setRecordsReloads] = useState(0)
 
   // The message that was sent last, with its ID. Its request is cancelled when the user comes
   // back to the page while it still waits, and the chat then counts as cut off.
   const { send: sendUnderWay, latest: latestMessage } = useMessageUnderWay()
-  // returnedDraft: a message that a cut-off chat left unanswered, given back to the composer.
+  // returnedDraft: a cut-off message that the server did not finish, given back to the composer.
   // `returns` is the composer's key, so a new value mounts a composer whose draft starts as
-  // `text`. The composer is closed from sending until the reload has ended, so the draft that
+  // `text`. The composer is closed from sending until the message is settled, so the draft that
   // the new composer replaces is always empty.
   const [returnedDraft, setReturnedDraft] = useState({ text: '', returns: 0 })
 
-  // After a cut-off chat the server's run may have finished and saved its records, so the
-  // screen takes the conversation and the day's records from the server again. A message that
-  // the server's conversation shows as unanswered goes back into the composer.
-  const reloadAfterCutOff = useCallback(async () => {
+  // After a cut-off chat the page asks the backend what became of that one message, and does
+  // what the answer calls for (cutOffOutcome.ts). The question waits on the backend until the
+  // message's run has ended. Without an answer to it nothing changes on the screen, and the
+  // recovery asks again later.
+  const settleCutOffMessage = useCallback(async () => {
     // The message whose request was cut off: the composer is closed until it is settled.
-    const { text } = latestMessage()
-    const history = await loadChatHistory()
-    const answered = endsWithAnswerTo(history, text)
-    setMessages([...history, cutOffNotice(answered)])
-    if (!answered) setReturnedDraft((draft) => ({ text, returns: draft.returns + 1 }))
-    setRecordsReloads((count) => count + 1)
+    const message = latestMessage()
+    const outcome = await loadMessageOutcome(message.id)
+    const settlement = settleCutOff(outcome, Date.now() - message.sentAt)
+    // Read before anything is shown, so a read that fails leaves the screen as it was.
+    const saved = settlement.conversationRead ? await loadChatHistory() : null
+    setMessages((onScreen) => [...(saved ?? onScreen), settlement.shown])
+    if (settlement.givenBack) setReturnedDraft((draft) => ({ text: message.text, returns: draft.returns + 1 }))
+    if (settlement.recordsRead) setRecordsReloads((count) => count + 1)
   }, [latestMessage])
-  const { phase: recoveryPhase, recover: recoverFromCutOff } = useCutOffRecovery(reloadAfterCutOff)
+  const { phase: recoveryPhase, recover: recoverFromCutOff } = useCutOffRecovery(settleCutOffMessage)
 
   // Anchor at the end of the message list for automatic scrolling.
   const bottomRef = useRef<HTMLDivElement>(null)
@@ -142,7 +145,7 @@ export default function App({ onSignOut }: AppProps) {
         setRecordsReloads((count) => count + 1)
       } catch (err) {
         // Whether the server got the message is unknown, so no error is shown that would invite
-        // the user to send it again. The screen is brought back in line with the server instead.
+        // the user to send it again. The server is asked what became of the message instead.
         if (err instanceof ChatCutOffError) {
           recoverFromCutOff()
           return
@@ -227,12 +230,12 @@ export default function App({ onSignOut }: AppProps) {
                   {isLoading && <div className="loading-bubble">Thinking...</div>}
                   {(recoveryPhase === 'due' || recoveryPhase === 'loading') && (
                     <div className="loading-bubble" role="status">
-                      The connection was lost. Loading the conversation again...
+                      Checking with the server what became of your message...
                     </div>
                   )}
                   {recoveryPhase === 'failed' && (
                     <div className="chat-recovery" role="alert">
-                      <p>The connection was lost, and the conversation could not be loaded again.</p>
+                      <p>Tyler could not find out what became of your message.</p>
                       <button type="button" onClick={recoverFromCutOff}>
                         Try again
                       </button>
@@ -243,7 +246,7 @@ export default function App({ onSignOut }: AppProps) {
                 </div>
 
                 {/* The composer stays closed until a cut-off chat is settled: sending the message
-                    again before the server's state is known could record a meal twice. */}
+                    again before the server has said what became of it could record a meal twice. */}
                 <MessageInput
                   key={returnedDraft.returns}
                   initialText={returnedDraft.text}

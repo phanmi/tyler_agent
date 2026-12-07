@@ -306,7 +306,7 @@ describe('a page that a web server serves', () => {
 
   // Signing out cancels a chat that is under way, and the backend finishes its run all the same.
   // So the page must not show an error that invites sending the message again.
-  it('reads the conversation again when a sign-out that failed had cancelled a chat', async () => {
+  it('asks what became of the message when a sign-out that failed had cancelled its chat', async () => {
     const backend = open('served', true)
     const composer = await screen.findByPlaceholderText(/Write a message/)
     await waitFor(() => expect(composer).toHaveProperty('disabled', false))
@@ -316,14 +316,9 @@ describe('a page that a web server serves', () => {
         return new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason as Error)))
       }
       if (call.method === 'DELETE') return Promise.reject(new TypeError('Failed to fetch'))
-      // What the backend has saved once the run has ended.
-      if (call.url === '/api/agent/history') {
-        return Promise.resolve(
-          json([
-            { role: 'user', content: 'two eggs' },
-            { role: 'assistant', content: 'Recorded two eggs.' },
-          ]),
-        )
+      // What the backend says about the message once its run has ended.
+      if (call.url.startsWith('/api/agent/chat/')) {
+        return Promise.resolve(json({ state: 'answered', reply: 'Recorded two eggs.' }))
       }
       return undefined
     }

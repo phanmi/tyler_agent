@@ -174,7 +174,7 @@ tyler_agent/
 │  ├─ scripts/                    # Development launcher and version synchronization
 │  ├─ public/                     # Home-screen manifest and icons, copied into the build as they are
 │  ├─ src/components/
-│  │  ├─ chat/                   # MessageBubble, MessageInput, the message under way, the reload after a cut-off chat
+│  │  ├─ chat/                   # MessageBubble, MessageInput, the message under way, the recovery after a cut-off chat
 │  │  ├─ food/                   # FoodCalendar
 │  │  ├─ workout/                # WorkoutPage
 │  │  ├─ settings/               # SettingsPage, UserInfoForm, provider/key/model forms, their hooks
@@ -203,12 +203,25 @@ tyler_agent/
 
 **One ID for each message.** `useMessageUnderWay` sends each message under an ID of its own, new for each press of Send. The backend runs a message once for each ID. So a chat request that the browser sends a second time by itself, when its connection breaks, starts no second run.
 
-**A chat that is cut off.** When a chat request ends without an answer, `sendMessage` throws `ChatCutOffError`. Either the connection failed, or the request was cancelled. Signing out cancels it, and so does `useMessageUnderWay` when the user comes back to the page while the request still waits. Without that, a request that neither fails nor is answered would leave the screen at "Thinking..." for ever, as on a phone that put the page to sleep. A cut-off request says nothing about the message: the backend finishes a run whose request was dropped, and saves it. So `App` shows no error that would invite sending the message again. `useCutOffRecovery` reads the conversation and the day's food records from the server again, as soon as the page is visible. The read waits on the server until the run has ended, because chat and history share one queue there. It waits for 30 seconds at most, and a run that takes longer makes the read fail. The composer stays closed until the read has succeeded. A failed read is tried again when the user comes back to the page, when the browser reports the network back, or on **Try again**.
+**A chat that is cut off.** When a chat request ends without an answer of the backend's, `sendMessage` throws `ChatCutOffError`. Three things end a request so:
 
-After that read, `App` guesses what became of the message from the text of the conversation (`cutOffOutcome.ts`). The backend saves a message together with its answer. When the conversation ends with the message's words and an answer, `App` takes the message for answered. When it does not, `App` takes the message for unanswered, puts the text back into the composer and says so. This is a guess and not what the server says about that one message, and it goes wrong in both directions. [#133](https://github.com/phanmi/tyler_agent/issues/133) is for replacing it.
+- **The connection failed.**
+- **The request was cancelled.** Signing out cancels it, and so does `useMessageUnderWay` when the user comes back to the page while the request still waits. Without that, a request that neither fails nor is answered would leave the screen at "Thinking..." for ever, as on a phone that put the page to sleep.
+- **Something in front of the backend answered in its place,** as a proxy does with a 502 or a 504. Every error of the backend carries its own text, and such an answer does not.
 
-- **A meal can be recorded twice.** A run that saved a meal and then failed leaves no exchange. The message is given back, and sending it again saves the meal a second time.
-- **A message can be lost.** A message with the same words as the one before it looks answered when it never arrived, and is not given back.
+A cut-off request says nothing about the message: the backend finishes a run whose request was dropped, and saves it. So `App` shows no error that would invite sending the message again.
+
+**What became of the message.** After a cut-off chat, `useCutOffRecovery` has `App` ask the backend about that one message, by its ID, as soon as the page is visible: `loadMessageOutcome` sends `GET /api/agent/chat/{messageId}`. The question waits on the backend until the message's run has ended. `cutOffOutcome.ts` holds what the page does with the answer:
+
+| The backend says | What the page does |
+|---|---|
+| answered | Shows the reply as if the request had not been cut off, and reads the day's food records again. |
+| failed, and something may be saved | Warns that some of the message may already be saved, and to check the Calendar before sending it again. The message stays in the conversation and is not given back. Reads the day's food records again. |
+| failed, and nothing was saved | Says so, and puts the message back into the composer. |
+| unknown, and the message was sent inside the time that the backend remembers | Says that the message did not reach the server, and puts it back into the composer. |
+| unknown, and the message was sent before that time | Reads the conversation and the day's food records again. Says that the server cannot tell, and to check the conversation and the Calendar before sending the message again. Puts it back into the composer. |
+
+The composer stays closed until the page has one of these answers. A question that gets none changes nothing on the screen: its request failed, or something other than the backend answered it. It is asked again when the user comes back to the page, when the browser reports the network back, or on **Try again**. The text of the conversation decides nothing. It cannot tell a message that never arrived from one whose run failed, nor two messages with the same words from one.
 
 One more case is not covered. A message that was given back can show in the composer again after a visit to another screen, which is [#134](https://github.com/phanmi/tyler_agent/issues/134).
 
@@ -368,7 +381,7 @@ What the served page does with this:
 - **It starts as if signed in** and asks the backend nothing about it. A browser that signed in before goes straight to the app.
 - **A 401 with `WWW-Authenticate: TylerToken` brings up the token screen** in place of the app, at the start or at any later time. A 401 without that header is shown as the failed request it is.
 - **The token screen** takes the token in a password field, checks that it is 64 characters of `0` to `9` and `a` to `f`, and sends it once. The page keeps it in that field only and writes it to no storage.
-- **Settings has a Sign out button** on a served page only. Signing out cancels the requests that the page still has under way, and then asks the backend. An answer to one of them, such as a chat that is still running, would otherwise arrive later and set the cookie again. A chat that this cancelled is treated as cut off, so when signing out then fails, the page reads the conversation again. A request that another tab has under way is not cancelled.
+- **Settings has a Sign out button** on a served page only. Signing out cancels the requests that the page still has under way, and then asks the backend. An answer to one of them, such as a chat that is still running, would otherwise arrive later and set the cookie again. A chat that this cancelled is treated as cut off, so when signing out then fails, the page asks the backend what became of the message. A request that another tab has under way is not cancelled.
 
 The desktop app and browser development never show the token screen or the Sign out button, whatever the backend answers.
 

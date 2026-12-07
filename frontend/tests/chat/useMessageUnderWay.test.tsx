@@ -21,6 +21,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.mocked(api.sendMessage).mockReset()
+  vi.useRealTimers()
 })
 
 it('sends each message under a new ID of the form that the backend accepts', async () => {
@@ -37,11 +38,17 @@ it('sends each message under a new ID of the form that the backend accepts', asy
   expect(api.sendMessage).toHaveBeenLastCalledWith(second, 'two eggs', expect.any(AbortSignal))
 })
 
-it('knows the message that was sent last, with the ID that went to the backend', async () => {
+it('knows the message that was sent last: the ID that went to the backend, the words, and when', async () => {
+  // The page's clock is the test's.
+  vi.useFakeTimers({ toFake: ['Date'] })
   const { result } = renderHook(useMessageUnderWay)
 
   await result.current.send('two eggs')
+  vi.setSystemTime(Date.now() + 60_000)
+  const sentAt = Date.now()
   await result.current.send('one apple')
+  // The time is that of the sending, whenever the message is asked for.
+  vi.setSystemTime(sentAt + 5_000)
 
-  expect(result.current.latest()).toEqual({ id: sentIds()[1], text: 'one apple' })
+  expect(result.current.latest()).toEqual({ id: sentIds()[1], text: 'one apple', sentAt })
 })

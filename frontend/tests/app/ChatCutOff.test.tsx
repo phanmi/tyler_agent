@@ -5,8 +5,9 @@ import App from '../../src/App'
 import type { Message } from '../../src/types'
 import { deferred } from '../helpers/deferred'
 
-// A chat request that ends without an answer, as when a phone puts the page to sleep. The
-// server may still have answered the message, so the page reads the server's state again.
+// A chat request that ends without an answer of the backend's, as when a phone puts the page to
+// sleep. The backend may still have run the message. So the page asks the backend what became
+// of that one message, and does what the answer calls for.
 vi.mock('../../src/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/api')>()
   return {
@@ -14,30 +15,51 @@ vi.mock('../../src/api', async (importOriginal) => {
     loadLlmSettings: vi.fn(),
     loadChatHistory: vi.fn(),
     sendMessage: vi.fn(),
+    loadMessageOutcome: vi.fn(),
     loadFoodByDate: vi.fn(),
   }
 })
 vi.mock('react-calendar', () => ({ default: () => null }))
 
-// What the server has once it finished the run whose request was cut off.
+const ANSWERED: api.MessageOutcome = {
+  state: 'answered',
+  reply: { id: 'reply-1', role: 'assistant', content: 'Recorded two eggs.' },
+}
+// What the server's conversation holds once the run of "two eggs" has succeeded.
 const SAVED: Message[] = [
   { id: 'saved-1', role: 'user', content: 'two eggs' },
   { id: 'saved-2', role: 'assistant', content: 'Recorded two eggs.' },
 ]
-const NOTICE = /The connection was lost while Tyler was answering/
-const UNANSWERED_NOTICE = /Tyler did not answer your message/
-const LOADING_AGAIN = /Loading the conversation again/
+
+const CHECKING = /Checking with the server what became of your message/
+const COULD_NOT_FIND_OUT = 'Tyler could not find out what became of your message.'
+const MAY_BE_SAVED = /some of it may already be saved\. Check the Calendar before sending it again/
+const NOTHING_SAVED = /nothing of it was saved\. It is back in the message field/
+const NEVER_ARRIVED = /Your message did not reach the server\. It is back in the message field/
+const CANNOT_TELL = /The server cannot tell what became of your message\. Check the conversation and the Calendar/
+// Every line of the page's own about a cut-off message has these words.
+const ABOUT_THE_MESSAGE = /your message/i
 
 const composer = () => screen.getByPlaceholderText<HTMLTextAreaElement>(/Write a message/)
+// The ID that the page sent its latest message under.
+const sentId = () => vi.mocked(api.sendMessage).mock.lastCall![0]
 
-async function openAppAndSend(text: string) {
+async function openApp() {
   await act(async () => {
     render(<App />)
   })
+}
+
+async function send(text: string) {
   fireEvent.change(composer(), { target: { value: text } })
   await act(async () => {
     fireEvent.submit(composer().closest('form')!)
   })
+}
+
+async function openAppAndSend(text: string) {
+  await openApp()
+  await send(text)
 }
 
 // jsdom's page is always visible, so a test says when the phone puts the page away.
@@ -60,65 +82,154 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.mocked(api.loadChatHistory).mockReset()
+  vi.mocked(api.loadMessageOutcome).mockReset()
+  vi.useRealTimers()
   // Back to jsdom's own, visible page.
   Reflect.deleteProperty(document, 'visibilityState')
 })
 
-it('loads the conversation and the day’s records again, and shows no error to send again', async () => {
-  vi.mocked(api.loadChatHistory).mockResolvedValueOnce(SAVED)
+it('shows the reply that the server has for the message, as if the chat had not been cut off', async () => {
+  vi.mocked(api.loadMessageOutcome).mockResolvedValue(ANSWERED)
 
   await openAppAndSend('two eggs')
 
+  // The page asked about the one message that it sent, by the ID that it sent it under.
+  expect(api.loadMessageOutcome).toHaveBeenCalledTimes(1)
+  expect(api.loadMessageOutcome).toHaveBeenCalledWith(sentId())
   expect(screen.getByText('Recorded two eggs.')).toBeTruthy()
-  expect(screen.getByText(NOTICE)).toBeTruthy()
   expect(screen.queryByText(/^Error:/)).toBeNull()
-  // The message is shown once, from the server's conversation, not also as it was typed.
+  expect(screen.queryByText(ABOUT_THE_MESSAGE)).toBeNull()
+  // The message stays as it was typed. The conversation is not read again: its text decides nothing.
   expect(screen.getAllByText('two eggs')).toHaveLength(1)
-  // Once at start-up and once more for the records that the finished run may have saved.
+  expect(api.loadChatHistory).toHaveBeenCalledTimes(1)
+  // Once at start-up and once more for the records that the run may have saved.
   expect(api.loadFoodByDate).toHaveBeenCalledTimes(2)
   expect(composer().disabled).toBe(false)
-  // Tyler answered the message, so it is not offered for sending again.
   expect(composer().value).toBe('')
 })
 
-// The message never arrived, or its run failed: the server's conversation does not end with it.
-const OLDER: Message[] = [
-  { id: 'older-1', role: 'user', content: 'one apple' },
-  { id: 'older-2', role: 'assistant', content: 'Recorded one apple.' },
-]
+// The run saved a meal and then failed. Sent again as it is, the message would record the meal twice.
+it('warns that a failed message may have saved something, and does not give it back', async () => {
+  vi.mocked(api.loadMessageOutcome).mockResolvedValue({ state: 'failed', saved: true })
 
+  await openAppAndSend('two eggs')
+
+  expect(screen.getByText(MAY_BE_SAVED)).toBeTruthy()
+  // The message stays on the screen and out of the message field.
+  expect(screen.getAllByText('two eggs')).toHaveLength(1)
+  expect(composer().value).toBe('')
+  expect(composer().disabled).toBe(false)
+  // An open calendar shows what the run saved.
+  expect(api.loadFoodByDate).toHaveBeenCalledTimes(2)
+  expect(api.loadChatHistory).toHaveBeenCalledTimes(1)
+})
+
+it('gives a failed message back when nothing of it was saved, and says so', async () => {
+  vi.mocked(api.loadMessageOutcome).mockResolvedValue({ state: 'failed', saved: false })
+
+  await openAppAndSend('two eggs')
+
+  expect(screen.getByText(NOTHING_SAVED)).toBeTruthy()
+  expect(composer().value).toBe('two eggs')
+  expect(composer().disabled).toBe(false)
+  expect(screen.queryByText(/^Error:/)).toBeNull()
+})
+
+const FIVE_SECONDS = 5_000
+
+// Sends a message whose request is cut off, and has the backend answer the question about it
+// five seconds after the message was sent. The page's clock is the test's from here on.
+async function sendAndBeToldFiveSecondsLater(text: string, outcome: api.MessageOutcome) {
+  const answer = deferred<api.MessageOutcome>()
+  vi.mocked(api.loadMessageOutcome).mockReturnValue(answer.promise)
+  await send(text)
+  vi.setSystemTime(Date.now() + FIVE_SECONDS)
+  await act(async () => {
+    answer.resolve(outcome)
+  })
+}
+
+// The second "yes" never arrived. The server's conversation ends with the first one and its
+// answer, so by its text the second would look answered.
+it('gives back a message that did not reach the server, also after one with the same words', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.mocked(api.sendMessage).mockResolvedValueOnce({ id: 'reply-yes', role: 'assistant', content: 'Recorded it.' })
+  await openAppAndSend('yes')
+  expect(screen.getByText('Recorded it.')).toBeTruthy()
+  vi.setSystemTime(Date.now() + 60_000)
+
+  // The backend has kept every message of a little more than the last five seconds.
+  await sendAndBeToldFiveSecondsLater('yes', { state: 'unknown', remembersForMs: FIVE_SECONDS + 1 })
+
+  expect(screen.getByText(NEVER_ARRIVED)).toBeTruthy()
+  expect(composer().value).toBe('yes')
+  expect(composer().disabled).toBe(false)
+  expect(api.loadMessageOutcome).toHaveBeenCalledWith(sentId())
+  // Start-up only: the conversation is not asked.
+  expect(api.loadChatHistory).toHaveBeenCalledTimes(1)
+})
+
+// The message was sent just before the time that the backend remembers: it may have run on a
+// backend that restarted since. The text of the server's conversation decides nothing, whether
+// it ends with the same words or is empty, as it is when the backend cannot read it.
 it.each([
-  ['an older exchange', OLDER],
-  ['nothing', []],
+  ['the same words and an answer', SAVED, 1],
+  ['nothing', [], 0],
 ])(
-  'gives a message back to the composer when the server’s conversation ends with %s, and says so',
-  async (_, saved) => {
+  'reads the conversation and the records again when the server cannot tell, gives the message back and warns: %s',
+  async (_, saved, timesInConversation) => {
+    vi.useFakeTimers({ toFake: ['Date'] })
     vi.mocked(api.loadChatHistory).mockResolvedValueOnce(saved)
+    await openApp()
 
-    await openAppAndSend('two eggs')
+    await sendAndBeToldFiveSecondsLater('two eggs', { state: 'unknown', remembersForMs: FIVE_SECONDS })
 
+    expect(screen.getByText(CANNOT_TELL)).toBeTruthy()
     expect(composer().value).toBe('two eggs')
     expect(composer().disabled).toBe(false)
-    expect(screen.getByText(UNANSWERED_NOTICE)).toBeTruthy()
-    // The line does not claim that Tyler was answering.
-    expect(screen.queryByText(NOTICE)).toBeNull()
-    expect(screen.queryByText(/^Error:/)).toBeNull()
+    // The conversation on the screen is the server's, and no longer has the message as typed.
+    expect(screen.queryAllByText('two eggs', { ignore: 'textarea' })).toHaveLength(timesInConversation)
+    expect(screen.queryAllByText('Recorded two eggs.')).toHaveLength(timesInConversation)
+    expect(api.loadChatHistory).toHaveBeenCalledTimes(2)
+    expect(api.loadFoodByDate).toHaveBeenCalledTimes(2)
   },
 )
 
-it('waits until the user is back on the page, and keeps the composer closed meanwhile', async () => {
-  vi.mocked(api.loadChatHistory).mockResolvedValueOnce(SAVED)
+it('gives nothing back when the server cannot tell and the conversation cannot be read, and asks again', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.mocked(api.loadChatHistory).mockRejectedValueOnce(new Error('still no network')).mockResolvedValueOnce(SAVED)
+  await openApp()
+
+  await sendAndBeToldFiveSecondsLater('two eggs', { state: 'unknown', remembersForMs: FIVE_SECONDS })
+
+  expect(screen.getByRole('alert').textContent).toContain(COULD_NOT_FIND_OUT)
+  expect(screen.queryByText(CANNOT_TELL)).toBeNull()
+  expect(composer().value).toBe('')
+  expect(composer().disabled).toBe(true)
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  })
+
+  // The question is asked again, and not only the conversation read again.
+  expect(api.loadMessageOutcome).toHaveBeenCalledTimes(2)
+  expect(screen.getByText(CANNOT_TELL)).toBeTruthy()
+  expect(composer().value).toBe('two eggs')
+})
+
+it('asks only when the user is back on the page, and keeps the composer closed meanwhile', async () => {
+  vi.mocked(api.loadMessageOutcome).mockResolvedValue(ANSWERED)
   await pageBecomes('hidden')
 
   await openAppAndSend('two eggs')
 
-  expect(api.loadChatHistory).toHaveBeenCalledTimes(1)
-  expect(screen.getByText(LOADING_AGAIN)).toBeTruthy()
+  expect(api.loadMessageOutcome).not.toHaveBeenCalled()
+  expect(screen.getByText(CHECKING)).toBeTruthy()
   expect(composer().disabled).toBe(true)
 
   await pageBecomes('visible')
 
-  expect(api.loadChatHistory).toHaveBeenCalledTimes(2)
+  expect(api.loadMessageOutcome).toHaveBeenCalledTimes(1)
   expect(screen.getByText('Recorded two eggs.')).toBeTruthy()
   expect(composer().disabled).toBe(false)
 })
@@ -140,19 +251,30 @@ const thinking = () => screen.queryByText('Thinking...', { selector: '.loading-b
 // answered. Without the cancelling, the screen would stay at "Thinking..." for ever.
 it('settles a chat request that still waits when the user comes back to the page', async () => {
   waitingChatRequest()
-  vi.mocked(api.loadChatHistory).mockResolvedValueOnce(SAVED)
+  // The question waits on the backend until the run has ended.
+  const outcome = deferred<api.MessageOutcome>()
+  vi.mocked(api.loadMessageOutcome).mockReturnValue(outcome.promise)
   await openAppAndSend('two eggs')
 
   await pageBecomes('hidden')
   // Going away cancels nothing: the answer may still come.
   expect(thinking()).toBeTruthy()
-  expect(api.loadChatHistory).toHaveBeenCalledTimes(1)
+  expect(api.loadMessageOutcome).not.toHaveBeenCalled()
 
   await pageBecomes('visible')
 
   expect(thinking()).toBeNull()
+  expect(api.loadMessageOutcome).toHaveBeenCalledWith(sentId())
+  expect(screen.getByText(CHECKING)).toBeTruthy()
+  expect(composer().disabled).toBe(true)
+
+  await act(async () => {
+    outcome.resolve(ANSWERED)
+  })
+
   expect(screen.getByText('Recorded two eggs.')).toBeTruthy()
   expect(screen.queryByText(/^Error:/)).toBeNull()
+  expect(screen.queryByText(ABOUT_THE_MESSAGE)).toBeNull()
   expect(composer().disabled).toBe(false)
   expect(composer().value).toBe('')
 })
@@ -168,24 +290,28 @@ it('shows a chat as usual that was answered while the page was away', async () =
   await pageBecomes('visible')
 
   expect(screen.getByText('Recorded two eggs.')).toBeTruthy()
-  // The message stays as it was typed, and nothing says that a connection was lost.
   expect(screen.getAllByText('two eggs')).toHaveLength(1)
-  expect(screen.queryByText(NOTICE)).toBeNull()
-  // Start-up only: the conversation was not read again.
-  expect(api.loadChatHistory).toHaveBeenCalledTimes(1)
+  // Nothing was cut off, so nothing is asked and nothing is said about the message.
+  expect(api.loadMessageOutcome).not.toHaveBeenCalled()
+  expect(screen.queryByText(ABOUT_THE_MESSAGE)).toBeNull()
   expect(composer().disabled).toBe(false)
 })
 
-it('keeps the composer closed when the reload fails, and loads again when asked', async () => {
-  vi.mocked(api.loadChatHistory).mockRejectedValueOnce(new Error('still no network')).mockResolvedValueOnce(SAVED)
+// No answer to the question: the request failed, or something other than the backend answered.
+const noAnswerThenAnswered = () =>
+  vi.mocked(api.loadMessageOutcome).mockRejectedValueOnce(new Error('still no network')).mockResolvedValueOnce(ANSWERED)
+
+it('keeps the composer closed when the question gets no answer, and asks again when asked', async () => {
+  noAnswerThenAnswered()
 
   await openAppAndSend('two eggs')
 
-  expect(screen.getByRole('alert').textContent).toContain('could not be loaded again')
+  expect(screen.getByRole('alert').textContent).toContain(COULD_NOT_FIND_OUT)
   // The closed composer does not claim that Tyler is still working on an answer.
   expect(screen.getByRole('button', { name: 'Send' })).toBeTruthy()
   expect(composer().disabled).toBe(true)
-  expect(screen.queryByText(NOTICE)).toBeNull()
+  // Nothing is given back while it is not known what became of the message.
+  expect(composer().value).toBe('')
 
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
@@ -196,8 +322,8 @@ it('keeps the composer closed when the reload fails, and loads again when asked'
   expect(composer().disabled).toBe(false)
 })
 
-it('loads again by itself when the browser reports the network back', async () => {
-  vi.mocked(api.loadChatHistory).mockRejectedValueOnce(new Error('still no network')).mockResolvedValueOnce(SAVED)
+it('asks again by itself when the browser reports the network back', async () => {
+  noAnswerThenAnswered()
   await openAppAndSend('two eggs')
   expect(screen.getByRole('alert')).toBeTruthy()
 
@@ -209,14 +335,14 @@ it('loads again by itself when the browser reports the network back', async () =
   expect(screen.getByText('Recorded two eggs.')).toBeTruthy()
 })
 
-it('loads again when the user comes back to the page after a failed reload', async () => {
-  vi.mocked(api.loadChatHistory).mockRejectedValueOnce(new Error('still no network')).mockResolvedValueOnce(SAVED)
+it('asks again when the user comes back to the page after a question without an answer', async () => {
+  noAnswerThenAnswered()
   await openAppAndSend('two eggs')
   expect(screen.getByRole('alert')).toBeTruthy()
 
   await pageBecomes('hidden')
-  // Start-up and the failed reload. A page that nobody looks at sends nothing.
-  expect(api.loadChatHistory).toHaveBeenCalledTimes(2)
+  // A page that nobody looks at sends nothing.
+  expect(api.loadMessageOutcome).toHaveBeenCalledTimes(1)
 
   await pageBecomes('visible')
 

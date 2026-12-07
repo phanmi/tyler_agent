@@ -60,7 +60,13 @@ This tracker covers issue #123: running the frontend on iPhone and Android as a 
 
 ### Waiting for a decision
 
-Nothing is waiting.
+**Q9. A question about a message that never ends.** [Step 22](#2026-12-07-pr-d-step-22-the-page-asks-what-became-of-a-cut-off-message) found it.
+
+- **How it happens:** the page asks what became of a message, and the question waits on the backend until the message's run has ended. The phone puts the page to sleep meanwhile, and leaves that request waiting for ever, as #132 fears for the chat request. Nothing ends it then: the screen stays at "Checking with the server what became of your message...", with a closed message field. Step 21 guards the chat request against this, and nothing guards the question.
+- **What is not new:** before step 22 the read of the conversation could be left waiting in the same way. It waited on the server for 30 seconds at most, and the question can wait as long as a run takes.
+- **What is not known:** whether a phone leaves a request waiting so at all ([Not known yet](#not-known-yet)).
+- **A. Cancel a question that still waits when the page is shown again, and ask anew,** as the page does with the chat request. Asking twice is safe, because the question starts no run. This changes `useCutOffRecovery`, which the [design](#pr-d) leaves as it is: a question that is under way becomes due again when the page is shown again, and the hook hands out a signal that cancels the request. The agent proposes this.
+- **B. Leave it.** Closing Tyler and opening it again ends it. The screen then shows the server's conversation, and nothing says what became of the message.
 
 ### Q5 to Q8, decided as D29 to D32
 
@@ -1468,3 +1474,48 @@ Step 22 is next.
 - **The name of the PR,** "One chat message, one run", no longer says all that the PR holds. Its title is chosen when the PR is opened.
 
 Step 22 is still next.
+
+### 2026-12-07 PR D: step 22, the page asks what became of a cut-off message
+
+The maintainer started the step with the words "commit and push step 21, then start step 22". Step 21 and D34 were committed and pushed on these words, as two commits. After a cut-off chat the page now asks the backend what became of that one message, and no longer guesses from the text of the conversation.
+
+- **What was built:**
+  - **`loadMessageOutcome`** in `api.ts` sends `GET /api/agent/chat/{messageId}` and checks the form of the answer. Anything but one of the backend's three answers fails.
+  - **`sendMessage`** takes an error without the backend's own text for a cut-off chat. Every error of the backend has the form `{ "error": "..." }`, also the token filter's 401. A proxy's 502 or 504 does not.
+  - **`cutOffOutcome.ts`** has the table of answer 5 as one function, `settleCutOff`. It goes from the backend's answer, and from how long ago the message was sent, to four things: what is shown, whether the message is given back, and whether the records and the conversation are read again. `endsWithAnswerTo` is gone.
+  - **`useMessageUnderWay`** also holds when the message was sent.
+  - **`App`** asks, and does what the table says. It reads the conversation again in the fifth row only.
+  - **`useCutOffRecovery`** is as it was, but for its comment.
+- **What the design left open, and the agent chose:**
+  - **The words of the lines.** The design says what each line tells the user. The [user guide](../guides/PHONE.md#when-the-connection-is-lost-during-a-chat) lists them as they are.
+  - **The two lines of the recovery itself are new too.** The old ones spoke of a lost connection and of loading the conversation. Now the page may have cancelled the request itself, and it asks a question. They read "Checking with the server what became of your message..." and "Tyler could not find out what became of your message."
+  - **A message that is given back also stays in the conversation on the screen,** in the third and the fourth row. The design says that it stays in the second row, and says nothing for these two. In the fifth row the server's conversation takes the place of the one on the screen, as it did after every cut-off chat before.
+  - **The edge of the backend's memory.** A message that was sent exactly as long ago as the backend remembers counts as sent before that time, so the page says that the server cannot tell.
+  - **The page's wall clock says how long ago the message was sent.** A clock that stands still while the phone sleeps would make an old message look new. The time that the backend's answer travels makes the message look a little older, which errs towards "cannot tell".
+  - **An answer with status 200 that is no JSON** stays the error that it was. The agent knows of no proxy that answers a chat request so.
+- **What the user sees now** when coming back during a run that is doing well: the request is cancelled, the line "Checking with the server what became of your message..." stands until the run has ended, and then the reply is shown as usual. The desktop app's window may do the same when it is minimized and brought back during a run. That was not tried.
+- **Found on the way:**
+  - **A question that never ends** has nothing that ends it. It waits for the maintainer as [Q9](#waiting-for-a-decision).
+  - **The line of the second row names the Calendar only,** as the design does, and as the backend's own error does. `saved` is also true for a workout plan and for a file. The user guide names the place to look for each of the three.
+  - **A test of signing out** had the page read the conversation again after a sign-out that failed (`SessionGate.test.tsx`). It now has the backend answer the question.
+- **How it was checked:**
+  - **`npm run check`:** 168 UI tests in 14 files and the script tests passed, with the format, lint and type checks clean, and the build ran.
+  - **The page's tests of answer 8 of the design,** but for the one of #134, which is step 23:
+    - a chat request that never ends, with the page taken away and brought back, and a chat that is answered while the page is away (`ChatCutOff.test.tsx`);
+    - each row of the table. The fourth row is the test of the same words twice, of which the second never arrived. The fifth row runs with a conversation that ends with the same words and an answer, and with an empty one, as the backend gives when it cannot read the saved one;
+    - a 502 without a body as the answer to the chat request, with the page's own HTTP layer and a stand-in for `fetch` (`ChatProxyAnswer.test.tsx`), and a 504 with an HTML page (`api.test.ts`);
+    - a question that gets no answer, and in the fifth row a conversation whose read fails: nothing is given back, and the question is asked again.
+  - **Each new test was shown to fail without its code.** 26 changes were made to the code, one at a time, and taken back:
+    - in `api.ts`: a proxy's error is a refusal, the question goes out without the ID, the status of its answer is not checked, each of the three answers is taken without its field, a body of another form is taken;
+    - in the table: each row with one of its four parts changed where a test names that part, the flag `saved` not read, the edge of the memory counted as inside it, and no message counted as inside it;
+    - in `App` and the hook: the question asks about another ID, the message counts as sent just now, the time of sending is taken for the time since, a conversation that cannot be read counts as empty, the conversation is read in every row, the server's conversation is not shown, nothing is shown, the hook keeps no time.
+  - **One of the 26 showed a weak test.** With "the server's conversation is not shown", one of the two cases of the fifth row still passed. The test got one more check, and the change was made again: both cases fail now.
+  - **The links** of the documents.
+  - **The Java and Python checks** were not run again. Nothing of theirs changed since their run for step 20.
+- **Not checked:**
+  - The page against the real backend. The UI tests answer in the backend's place, in the forms that `AgentControllerTest` holds the backend to. The PC check runs the real pair.
+  - A real browser or phone. Step 24 and the PC check can show it.
+  - What Caddy answers in fact when the backend behind it is down. The tests use an error without a body, and one with an HTML page. Step 24 can look at it.
+- **Documents:** the developer guide has the three ways a chat is cut off and the table, and no longer the guess. The user guide's section on a lost connection has the new lines, and lost what it said about the guess and about #133.
+
+Step 23 is next.

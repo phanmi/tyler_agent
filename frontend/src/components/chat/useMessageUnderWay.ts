@@ -17,6 +17,10 @@ export interface SentMessage {
   // message once for each ID, however often its request arrives.
   id: string
   text: string
+  // When the page sent it: milliseconds of the page's own clock, as Date.now() gives them. When
+  // the backend does not know the message, it says how far back it remembers every message, and
+  // this tells whether the message was sent inside that time.
+  sentAt: number
 }
 
 // Both functions stay the same from one render to the next.
@@ -34,8 +38,8 @@ export interface MessageUnderWay {
  * One chat request is under way at most, because the composer is closed from sending until the
  * message is settled.
  *
- * How the state changes: `send` puts a new message, with a new ID and a new handle, in place of
- * the one before. Nothing takes it out again. The handle of a request that has ended cancels
+ * How the state changes: `send` puts a new message, with a new ID, the time and a new handle, in
+ * place of the one before. Nothing takes it out again. The handle of a request that has ended cancels
  * nothing, and the message stays known for the recovery after a cut-off chat.
  *
  * Coming back to the page: the request of the latest message is cancelled when the page is shown
@@ -57,7 +61,7 @@ export function useMessageUnderWay(): MessageUnderWay {
   }, [])
 
   const send = useCallback((text: string) => {
-    const message = { id: newMessageId(), text }
+    const message = { id: newMessageId(), text, sentAt: Date.now() }
     const request = new AbortController()
     underWay.current = { message, request }
     return sendMessage(message.id, text, request.signal)

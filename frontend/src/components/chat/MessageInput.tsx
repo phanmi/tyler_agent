@@ -10,7 +10,7 @@ interface MessageInputProps {
   // also closed while a cut-off chat is settled, and that is not Tyler thinking.
   thinking: boolean
   // The text that the draft starts with. It is read once, when the composer mounts: App mounts a
-  // new composer, by a new key, to give back a message that a cut-off chat left unanswered.
+  // new composer, by a new key, to give back a cut-off message that the server did not finish.
   initialText: string
 }
 

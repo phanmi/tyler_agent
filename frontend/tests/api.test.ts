@@ -247,6 +247,68 @@ describe('a chat whose connection fails', () => {
       message: 'OpenAI API key is empty; chat is unavailable',
     })
   })
+
+  // A proxy that gives up on a long run answers in the backend's place, and the run may go on.
+  // Every error of the backend carries its own text. tests/app/ChatProxyAnswer.test.tsx has the
+  // error without a body, and what the page does then.
+  it('is what an error without the backend’s own text counts as, and not a refusal', async () => {
+    const api = await freshApi()
+    answerWith('<html><body>504 Gateway Time-out</body></html>', 504)
+
+    await expect(api.sendMessage(MESSAGE_ID, 'hello', notCancelled())).rejects.toBeInstanceOf(api.ChatCutOffError)
+  })
+})
+
+// An answer whose body is this text, as it is, where stubFetch writes its body as JSON.
+function answerWith(body: string, status = 200) {
+  const fetchMock = vi.fn(async () => new Response(body, { status }))
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+describe('the question what became of a chat message', () => {
+  it.each([
+    [
+      { state: 'answered', reply: 'Recorded two eggs.' },
+      { reply: { role: 'assistant', content: 'Recorded two eggs.' } },
+    ],
+    [{ state: 'failed', saved: true }, {}],
+    [{ state: 'failed', saved: false }, {}],
+    [{ state: 'unknown', remembersForMs: 90_000 }, {}],
+  ])('goes to the backend with the message’s ID, and returns its answer %j', async (answer, asThePageHoldsIt) => {
+    const api = await freshApi()
+    const fetchMock = stubFetch(answer)
+
+    const outcome = await api.loadMessageOutcome(MESSAGE_ID)
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe(`/api/agent/chat/${MESSAGE_ID}`)
+    // A read: it starts no run.
+    expect(init.method).toBeUndefined()
+    expect(outcome).toMatchObject({ ...answer, ...asThePageHoldsIt })
+  })
+
+  // Without one of the backend's three answers the page knows nothing new about the message,
+  // and asks again later (tests/app/ChatCutOff.test.tsx).
+  it('fails with the status of an answer that is an error', async () => {
+    const api = await freshApi()
+    answerWith('', 502)
+
+    await expect(api.loadMessageOutcome(MESSAGE_ID)).rejects.toMatchObject({ name: 'ApiError', status: 502 })
+  })
+
+  it.each([
+    ['a state that the backend does not have', '{"state":"running"}'],
+    ['an answered message without its reply', '{"state":"answered"}'],
+    ['a failed message without what was saved', '{"state":"failed","saved":"no"}'],
+    ['an unknown message without the time that the backend remembers', '{"state":"unknown"}'],
+    ['nothing', 'null'],
+  ])('fails for a body of another form: %s', async (_, body) => {
+    const api = await freshApi()
+    answerWith(body)
+
+    await expect(api.loadMessageOutcome(MESSAGE_ID)).rejects.toThrow('Invalid message outcome from the backend')
+  })
 })
 
 describe('provider settings calls', () => {

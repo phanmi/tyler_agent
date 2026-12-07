@@ -121,7 +121,7 @@
   padding: var(--space-1);
 }
 
-/* The conversation could not be loaded again after a cut-off chat. The text uses --text with a
+/* The server could not be asked what became of a cut-off message. The text uses --text with a
    --danger bar beside it, as on the token screen: --danger is below 4.5:1 as small text on white. */
 .chat-recovery {
   display: flex;
