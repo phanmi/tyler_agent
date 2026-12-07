@@ -7,7 +7,8 @@
 #   - an image whose backend cannot start is rolled back, with the previous page;
 #   - an image whose Caddy configuration does not load leaves the page and the backend alone;
 #   - a deployment after one that was cut off first goes back to the version before that one:
-#     the page, a Caddy that could not start after a reboot, and the backend;
+#     the backend, the page, and a Caddy that could not start after a reboot. It does so too
+#     when the deployment before it was cut off in that recovery;
 #   - a rollback that cannot load the previous Caddy configuration says so;
 #   - the deployments leave no Docker volume behind that nothing uses.
 #
@@ -290,6 +291,17 @@ check_restores_version_before_cut_off() {
     check_rolls_back "$3" "whose deployment has to fail, after one that was cut off at docker $1," "$4"
 }
 
+# A recovery can be cut off too. The first deployment is killed when the old backend is gone.
+# The second is killed in its recovery, at the same Docker command: there it starts the old
+# image again. The third cannot be pulled, so it starts no backend itself, and only its recovery
+# can have brought the old one back.
+# Usage: check_restores_version_after_cut_off_recovery <image to cut off> <image that ran before>
+check_restores_version_after_cut_off_recovery() {
+    cut_off_deployment "$1" run
+    cut_off_deployment "$1" run
+    check_rolls_back "$UNPUBLISHED_IMAGE" "that cannot be pulled, after a recovery that was cut off," "$2"
+}
+
 # Caddy runs the configuration that it has loaded. So a file that was damaged on the host
 # afterwards shows only when a rollback loads it again.
 # Usage: check_reports_incomplete_rollback <image that cannot start> <image that ran before>
@@ -339,9 +351,7 @@ main() {
     check_mends_cut_off_deployment "$broken" "$marked"
     # Stopped while the old backend still runs, and then an image that cannot start.
     check_restores_version_before_cut_off stop "$good" "$broken" "$marked"
-    # Stopped when the old backend is gone, and then an image that cannot be pulled. That
-    # deployment starts no backend, so only its recovery can have brought the old one back.
-    check_restores_version_before_cut_off run "$good" "$UNPUBLISHED_IMAGE" "$marked"
+    check_restores_version_after_cut_off_recovery "$good" "$marked"
     # This one damages the host's Caddyfile, so it comes last.
     check_reports_incomplete_rollback "$broken" "$marked"
     check_no_new_unused_volumes "$unused_volumes_before"

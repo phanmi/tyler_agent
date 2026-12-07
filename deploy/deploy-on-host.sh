@@ -34,6 +34,7 @@ readonly LOG_GROUP="/tyler/containers"
 # at the start means that the last deployment was stopped on the way, for example by a reboot of
 # the host. That folder and the image it names are then the last version that a deployment ended
 # with, and recover_cut_off_deployment puts the host back on it before this deployment goes on.
+# It moves the folder last, so a recovery that was stopped on the way is done again.
 # A web.new at the start is a leftover that copy_web_from_image removes.
 readonly IMAGE_WEB_DIR="/app/web"
 readonly WEB_DIR="${WEB_ROOT}/web"
@@ -198,26 +199,29 @@ backend_runs() {
     [[ -n "$1" && "$state" == "true $1" ]]
 }
 
+# Brings the backend back to the given image, unless the host still runs it. A new host has no
+# image from before its first deployment, and stays without a backend.
+restore_previous_backend() {
+    backend_runs "$1" && return 0
+    stop_backend
+    [[ -n "$1" ]] || return 0
+    echo "Restoring ${1}"
+    if ! { start_backend "$1" && wait_until_ready; }; then
+        echo "The image from before did not become healthy."
+    fi
+}
+
 # Rolls back a deployment that was stopped on the way: see the note on the web folder above.
-# The page comes first, because Caddy cannot start without a web folder. Then the backend goes
-# back to the image that the web folder names, unless it still runs it. So whatever this
-# deployment fails at later, it leaves the host on one version. What does not come back is
-# printed, and this deployment goes on: it replaces the page and the backend anyway.
+# The backend goes back to the image that the previous web folder names. The page comes last,
+# because the previous web folder is what tells that a deployment was cut off: when this is
+# stopped on the way too, the folder is still there, and the next deployment does it again.
+# So whatever this deployment fails at later, it leaves the host on one version. What does not
+# come back is printed, and this deployment goes on: it replaces the page and the backend anyway.
 recover_cut_off_deployment() {
     [[ -d "$PREVIOUS_WEB_DIR" ]] || return 0
     echo "The last deployment was cut off. Going back to the version before it."
+    restore_previous_backend "$(web_folder_image "$PREVIOUS_WEB_DIR")"
     restore_previous_web || start_proxy_again || echo "$PROXY_NOT_RESTORED"
-
-    local previous
-    previous="$(web_folder_image "$WEB_DIR")"
-    backend_runs "$previous" && return 0
-    stop_backend
-    # A new host has no version before its first deployment.
-    [[ -n "$previous" ]] || return 0
-    echo "Restoring ${previous}"
-    if ! { start_backend "$previous" && wait_until_ready; }; then
-        echo "The image from before did not become healthy."
-    fi
 }
 
 # Ends the script after Caddy did not load the new configuration. Caddy still runs the previous
