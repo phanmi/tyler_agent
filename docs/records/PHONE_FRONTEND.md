@@ -36,6 +36,7 @@ This tracker covers issue #123: running the frontend on iPhone and Android as a 
 | D22 | 2026-12-06 | A deployment has Caddy load the new configuration before it stops the old backend, and not after. A configuration that does not load then leaves the backend alone. This changes the order in answer 2 of the [design for PR C](#pr-c). It is option C of finding 4 of the review of PR C, decided with the other findings in the words "fix the comment as all as proposed". |
 | D23 | 2026-12-06 | A web folder on the host holds the name of the image it came out of. A previous web folder that is still there when a deployment starts means that the last deployment was cut off. The script then puts that folder back, and its rollback goes to the image the folder names, not to the container on the host. This adds to answer 2 of the [design for PR C](#pr-c). It is option A of the [finding on the fixed PR C](#2026-12-06-pr-c-the-review-of-the-fixed-head), decided in the words "A, fix it, commit and push, reply to the comments". |
 | D24 | 2026-12-06 | A deployment that follows one that was cut off first rolls that one back completely, before it pulls anything: the page, a Caddy that is not up, and the backend, which goes back to the image that the previous web folder names. What does not come back is printed, and the deployment goes on. This extends D23. It is option A of the [two findings on D23's fix](#2026-12-06-pr-c-a-cut-off-deployment-is-rolled-back-completely), decided in the same words, "A, fix it, commit and push, reply to the comments". |
+| D25 | 2026-12-06 | The rollback of D24 brings the backend back first and the page last. The previous web folder is the only sign that a deployment was cut off, so it stays where it is until the backend step has ended, and a rollback that is cut off too is done again by the next deployment. This changes the order of D24. It is option A of the [finding on D24's fix](#2026-12-06-pr-c-the-sign-of-a-cut-off-deployment-stays-until-the-backend-is-back), decided in the same words once more. |
 
 ### Points in #123 the maintainer has not confirmed
 
@@ -163,7 +164,7 @@ The PR C design says how the server gets the same two files. In both places Cadd
 
 ### PR C
 
-It changes what a deploy ships. The design below was written in step 16, and the maintainer approved it on 2026-12-05 (D18). Its three questions were decided as it proposed ([D19 to D21](#q2-to-q4-decided-as-d19-to-d21)). It stands here as it was approved. The [execution record](#2026-12-05-steps-17-and-18-the-server-serves-the-page) says where the code differs from it. D22 changed the order of a deployment afterwards: steps 2 and 3 of answer 2 change places, and a failed step 3 no longer starts the previous image, because the backend was not stopped. D23 and D24 added what a deployment does after one that was cut off.
+It changes what a deploy ships. The design below was written in step 16, and the maintainer approved it on 2026-12-05 (D18). Its three questions were decided as it proposed ([D19 to D21](#q2-to-q4-decided-as-d19-to-d21)). It stands here as it was approved. The [execution record](#2026-12-05-steps-17-and-18-the-server-serves-the-page) says where the code differs from it. D22 changed the order of a deployment afterwards: steps 2 and 3 of answer 2 change places, and a failed step 3 no longer starts the previous image, because the backend was not stopped. D23, D24 and D25 added what a deployment does after one that was cut off.
 
 **How it is today.** The host runs two containers on one Docker network.
 
@@ -1082,4 +1083,54 @@ The automated review looked at the head with D23's fix and had two findings. Bot
   - **The recovery started Caddy again, and Caddy took the configuration.** The page was served after the deployment's rollback.
   - **After the kill at `docker run`, the recovery started the image from before.** The pull then failed with `not found`, and that image ran.
 - **No longer shown:** the job of #140 that sent a rollback to the image of the container on the host. After a complete recovery that container is the image that the web folder names, so the two no longer differ in any state that the test reaches.
+- **Still not run:** anything on AWS, and part 1 of the PC check.
+
+### 2026-12-06 PR C: the sign of a cut-off deployment stays until the backend is back
+
+The automated review looked at the head with D24's fix and had two findings. Its review of the throwaway PR for this round's fix then had a third, which is open.
+
+- **Finding 1: the recovery removes its own sign too early.** The recovery put the page back first. That moves the previous web folder, which is the only sign that a deployment was cut off, before the backend is back.
+  - **Checked against the code:** it holds, and it takes three failures in a row.
+    1. A deployment is cut off.
+    2. The next one is cut off in its recovery, after the page step and before the backend step has ended.
+    3. The one after that fails before it replaces the backend, for example at the pull.
+  - **The host then has** the old page with no backend, or with the backend of the first deployment that was cut off.
+- **Finding 2: the record of D24 leaves finding 1 out.** It holds.
+  - **How it happened:** the review posted finding 1 on the throwaway PR #141, ten seconds before the agent closed that PR. The agent read #138's comments again before it pushed the record, and not #141's.
+  - **From this round on,** the agent waits for the review of a throwaway PR and reads it before it closes the PR and before it pushes.
+- **The options for finding 1:** A, the recovery brings the backend back first and the page last, so the previous web folder stays until the backend step has ended. B, won't fix, and the guide says that a recovery that is cut off is not done again. The agent proposed A.
+- **Decided:** A, in the words "A, fix it, commit and push, reply to the comments" (D25). Finding 2 is fixed by this entry.
+- **What was done:**
+  - **`recover_cut_off_deployment` restores the backend first.** It takes the image's name from the previous web folder where it lies, and no longer from the web folder after the move.
+  - **The backend step is a function of its own,** `restore_previous_backend`.
+  - **The page comes last,** with the restart of a Caddy that is not up, as in D24.
+- **What this costs:** after a reboot without a web folder, the page comes back after the backend and no longer before it. That is up to three minutes later when the image from before does not become healthy.
+- **The deployment test:** one check replaces the check that killed a deployment at `docker run` once.
+  - **It kills a deployment at `docker run`,** when the old backend is gone.
+  - **It kills the next one at the same command.** There the recovery starts the old image again.
+  - **The third cannot be pulled.** It starts no backend itself, so only its recovery can have brought the old one back.
+- **Tried on the development machine:** `bash -n` on the two scripts. The deployment script ran with the stand-ins in ten cases: the new one, and nine of the earlier records that the new order touches. This shows the script's own flow, and nothing about Docker or Caddy.
+- **Shown to fail,** as before. The draft PR of the throwaway branch was [#142](https://github.com/phanmi/tyler_agent/pull/142), which is closed, and the branch is deleted. Each job's log was read:
+
+| What was broken | The check that failed, as the scripts printed it |
+|---|---|
+| Nothing | None: both scripts passed. The third deployment printed that the last one was cut off, and restored the image from before. |
+| As before the fix: the page goes back first, and the backend after it | At the recovery that was cut off: `expected` the image from before `to be running, found no backend container`. The third deployment did not print that the last one was cut off. |
+| The recovery puts only the page back | At the same check, with the same words. |
+
+- **Finding 3, open: a container that already runs is not asked whether it answers.** The review of #142 raised it on this round's fix. The maintainer has not decided it, and nothing was changed for it.
+  - **What the review says:** the recovery leaves the backend alone when Docker reports a running container of the image from before. If a recovery was cut off after it started that container and before the container answered, the next recovery skips the wait, and moves the previous web folder.
+  - **Checked against the code:** it holds, and it takes four things together.
+    1. A deployment is cut off after the old backend is gone.
+    2. The next one is cut off between the start of the old image and the end of the wait for it.
+    3. That container does not come to answer. It is the image that the last complete deployment ended with, so this needs a reason of its own, such as data that the newer image changed.
+    4. The one after that fails before it replaces the backend.
+  - **What the wait would change:** what the deployment prints. D24 has the deployment go on when the image from before does not become healthy, so the page goes back in both cases, and the host ends the same.
+  - **The same holds for a backend that Docker keeps starting again.** Docker reports it as running, as it does for Caddy.
+  - **The options:** A, the recovery waits for a container that already runs, as it does for one it started, and starts the image again when it does not answer. The test gets a cut-off after the container has started. B, won't fix, with the four conditions as the reason. The agent proposes A, because it is one more request for a healthy backend, and the output is then true in every case.
+- **#123's criterion** is "A deploy ships the frontend and the backend together, and a rollback restores both." The review counts it as not met. As the agent reads the state after this round:
+  - **A deployment that runs to its end** ships both, and its rollback restores both.
+  - **A deployment that follows one that was cut off** first restores both, also when the one before it was cut off in that recovery.
+  - **Not covered:** the time between a cut-off and the next deployment, and finding 3.
+  - **Whether that meets the criterion is the maintainer's to say.** The follow-up issue for the time in between is still only offered.
 - **Still not run:** anything on AWS, and part 1 of the PC check.
