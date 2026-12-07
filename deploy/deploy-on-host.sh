@@ -199,10 +199,12 @@ backend_runs() {
     [[ -n "$1" && "$state" == "true $1" ]]
 }
 
-# Brings the backend back to the given image, unless the host still runs it. A new host has no
-# image from before its first deployment, and stays without a backend.
+# Brings the backend back to the given image. A container of that image that already runs is
+# waited for like one that was just started, because a recovery that was cut off can have left
+# it starting. One that does not answer is replaced. A new host has no image from before its
+# first deployment, and stays without a backend.
 restore_previous_backend() {
-    backend_runs "$1" && return 0
+    backend_runs "$1" && wait_until_ready && return 0
     stop_backend
     [[ -n "$1" ]] || return 0
     echo "Restoring ${1}"

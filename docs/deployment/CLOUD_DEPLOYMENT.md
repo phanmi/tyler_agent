@@ -88,7 +88,7 @@ A deployment can also be stopped on the way, for example by a reboot of the host
 
 - **Until the next deployment, the host stays as it was left.** It can serve the new page beside the old backend, or have no backend. After a reboot between the two moves of step 2 it has no web folder, so Caddy cannot start.
 - **The next deployment first rolls back the one that was stopped.** That one did not reach step 5, so the previous web folder is still on the host. This happens after the checks of the host and before step 1:
-  - **The backend:** unless the host still runs the image that the previous web folder came out of, the script starts that image and waits for it, as in step 4.
+  - **The backend:** if the host runs the image that the previous web folder came out of, the script waits for that backend to answer, as in step 4. If the host runs another image or none, or that backend does not answer, the script starts the image and waits for it.
   - **The page:** then the script puts the previous web folder back, and has Caddy load it. A Caddy that could not start is started again.
   - **The previous web folder stays where it is until the backend is back.** So when this is stopped on the way too, the next deployment does it again.
 - **Whatever the next deployment then fails at, it leaves the host on one version:** the one before the deployment that was stopped. That holds for a pull that fails too.
@@ -114,7 +114,7 @@ Workflow logs are public, so they never include the output of the deployed backe
 - **A deployment that was cut off:** the next one first goes back to the version before it. The test stops a deployment at three points, and for the last two it kills the script:
   - **Between the two moves of the web folder, with a Caddy that then starts again.** Caddy finds no web folder, and Docker keeps starting it. The next deployment gets it to run, and its rollback serves the previous page.
   - **When Caddy serves the new page and the old backend still runs.** The next deployment's image cannot start, and its rollback leaves the page and the image from before.
-  - **When the old backend is gone and the new one has not started, and then once more in the recovery.** The second deployment is killed when it starts the old image again. The third deployment's image cannot be pulled, and the page and the image from before run all the same.
+  - **When the old backend is gone and the new one has not started, and then once more in the recovery.** The second deployment is killed where it starts the old image again: in one run before Docker has started it, and in another right after, when the backend does not answer yet. The third deployment's image cannot be pulled. The page and the image from before run all the same, and the backend answers when that deployment ends.
 
 The **Backend container smoke** CI job runs both scripts and the worker bundle tests against the Linux build. Neither script reaches a real host, so the public certificate and the host's first boot are seen only on AWS.
 

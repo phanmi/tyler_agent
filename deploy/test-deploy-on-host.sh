@@ -8,7 +8,8 @@
 #   - an image whose Caddy configuration does not load leaves the page and the backend alone;
 #   - a deployment after one that was cut off first goes back to the version before that one:
 #     the backend, the page, and a Caddy that could not start after a reboot. It does so too
-#     when the deployment before it was cut off in that recovery;
+#     when the deployment before it was cut off in that recovery, and it then waits for a
+#     backend that was left starting;
 #   - a rollback that cannot load the previous Caddy configuration says so;
 #   - the deployments leave no Docker volume behind that nothing uses.
 #
@@ -106,13 +107,17 @@ esac
 FAKE
     # The awslogs driver needs AWS credentials, so the containers use the default log driver.
     # A failed deployment removes its container, so its logs are saved first for fail() to print.
-    # cut_off_deployment names a Docker command: the deployment is killed when it comes to it.
+    # cut_off_deployment names a Docker command, and whether the deployment is killed before
+    # that command runs or after it has ended.
     cat >"${FAKE_BIN}/docker" <<'FAKE'
 #!/usr/bin/env bash
-if [[ "${1:-}" == "${CUT_OFF_AT:-}" ]]; then
+cut_off() {
     kill -KILL "$DEPLOYMENT_PID"
     exit 1
-fi
+}
+cut_off_when=""
+[[ "${1:-}" != "${CUT_OFF_COMMAND:-}" ]] || cut_off_when="$CUT_OFF_WHEN"
+[[ "$cut_off_when" != before ]] || cut_off
 if [[ "${1:-} ${2:-}" == "rm --force" ]]; then
     "$REAL_DOCKER" logs --tail "$LOG_TAIL_LINES" "$CONTAINER" >>"$REMOVED_CONTAINER_LOGS" 2>&1 || true
 fi
@@ -123,7 +128,9 @@ while (($#)); do
         *) arguments+=("$1"); shift ;;
     esac
 done
-exec "$REAL_DOCKER" "${arguments[@]}"
+[[ "$cut_off_when" == after ]] || exec "$REAL_DOCKER" "${arguments[@]}"
+"$REAL_DOCKER" "${arguments[@]}"
+cut_off
 FAKE
     chmod +x "${FAKE_BIN}/aws" "${FAKE_BIN}/docker"
 }
@@ -132,15 +139,15 @@ deploy() {
     PATH="${FAKE_BIN}:${PATH}" bash "$DEPLOY_SCRIPT" "$1" "$AWS_REGION" "$TIME_ZONE"
 }
 
-# Runs a deployment that is killed when it comes to the given Docker command, as a reboot of the
-# host would end it. The first shell only tells the stand-in for docker which process to kill.
-# The stand-in ends a moment after that process, and holds the deployment's lock until then, so
-# this waits for the lock.
-# Usage: cut_off_deployment <image> <docker command>
+# Runs a deployment that is killed at the given Docker command, as a reboot of the host would
+# end it: before the command runs, or after it has ended. The first shell only tells the
+# stand-in for docker which process to kill. The stand-in ends a moment after that process, and
+# holds the deployment's lock until then, so this waits for the lock.
+# Usage: cut_off_deployment <image> <before|after> <docker command>
 cut_off_deployment() {
-    if CUT_OFF_AT="$2" PATH="${FAKE_BIN}:${PATH}" \
+    if CUT_OFF_WHEN="$2" CUT_OFF_COMMAND="$3" PATH="${FAKE_BIN}:${PATH}" \
         bash -c 'DEPLOYMENT_PID=$$ exec bash "$@"' bash "$DEPLOY_SCRIPT" "$1" "$AWS_REGION" "$TIME_ZONE"; then
-        fail "a deployment that was to be cut off at docker $2 was reported as deployed"
+        fail "a deployment that was to be cut off $2 docker $3 was reported as deployed"
     fi
     flock "$LOCK_FILE" true
 }
@@ -285,21 +292,23 @@ check_mends_cut_off_deployment() {
 # Usage: check_restores_version_before_cut_off <docker command to stop at>
 #            <image to cut off, without the marker file> <image whose deployment fails> <image that ran before>
 check_restores_version_before_cut_off() {
-    cut_off_deployment "$2" "$1"
+    cut_off_deployment "$2" before "$1"
     [[ "$(proxy_status "${PROXY_URL}/${MARKER}")" == "404" ]] \
         || fail "a deployment was cut off at docker $1 before Caddy served its page"
     check_rolls_back "$3" "whose deployment has to fail, after one that was cut off at docker $1," "$4"
 }
 
 # A recovery can be cut off too. The first deployment is killed when the old backend is gone.
-# The second is killed in its recovery, at the same Docker command: there it starts the old
-# image again. The third cannot be pulled, so it starts no backend itself, and only its recovery
-# can have brought the old one back.
-# Usage: check_restores_version_after_cut_off_recovery <image to cut off> <image that ran before>
+# The second is killed in its recovery, where it starts the old image again: before that
+# command runs, which leaves no backend, or after it has ended, which leaves one that does not
+# answer yet. The third cannot be pulled, so it starts no backend itself. Only its recovery can
+# have brought the old one back, and can have waited for it: check_rolls_back asks the backend
+# once, as soon as that deployment has ended.
+# Usage: check_restores_version_after_cut_off_recovery <before|after> <image to cut off> <image that ran before>
 check_restores_version_after_cut_off_recovery() {
-    cut_off_deployment "$1" run
-    cut_off_deployment "$1" run
-    check_rolls_back "$UNPUBLISHED_IMAGE" "that cannot be pulled, after a recovery that was cut off," "$2"
+    cut_off_deployment "$2" before run
+    cut_off_deployment "$2" "$1" run
+    check_rolls_back "$UNPUBLISHED_IMAGE" "that cannot be pulled, after a recovery that was cut off $1 docker run," "$3"
 }
 
 # Caddy runs the configuration that it has loaded. So a file that was damaged on the host
@@ -351,7 +360,8 @@ main() {
     check_mends_cut_off_deployment "$broken" "$marked"
     # Stopped while the old backend still runs, and then an image that cannot start.
     check_restores_version_before_cut_off stop "$good" "$broken" "$marked"
-    check_restores_version_after_cut_off_recovery "$good" "$marked"
+    check_restores_version_after_cut_off_recovery before "$good" "$marked"
+    check_restores_version_after_cut_off_recovery after "$good" "$marked"
     # This one damages the host's Caddyfile, so it comes last.
     check_reports_incomplete_rollback "$broken" "$marked"
     check_no_new_unused_volumes "$unused_volumes_before"
