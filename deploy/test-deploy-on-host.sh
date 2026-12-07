@@ -109,6 +109,8 @@ FAKE
     # A failed deployment removes its container, so its logs are saved first for fail() to print.
     # cut_off_deployment names a Docker command, and whether the deployment is killed before
     # that command runs or after it has ended.
+    # A backend that the test has paused goes on when a deployment waits for it: only that wait
+    # asks Docker for the restart count. Unpausing a backend that is not paused does nothing.
     cat >"${FAKE_BIN}/docker" <<'FAKE'
 #!/usr/bin/env bash
 cut_off() {
@@ -118,6 +120,9 @@ cut_off() {
 cut_off_when=""
 [[ "${1:-}" != "${CUT_OFF_COMMAND:-}" ]] || cut_off_when="$CUT_OFF_WHEN"
 [[ "$cut_off_when" != before ]] || cut_off
+if [[ "${1:-}" == inspect ]]; then
+    "$REAL_DOCKER" unpause "$CONTAINER" >/dev/null 2>&1 || true
+fi
 if [[ "${1:-} ${2:-}" == "rm --force" ]]; then
     "$REAL_DOCKER" logs --tail "$LOG_TAIL_LINES" "$CONTAINER" >>"$REMOVED_CONTAINER_LOGS" 2>&1 || true
 fi
@@ -299,16 +304,26 @@ check_restores_version_before_cut_off() {
 }
 
 # A recovery can be cut off too. The first deployment is killed when the old backend is gone.
-# The second is killed in its recovery, where it starts the old image again: before that
-# command runs, which leaves no backend, or after it has ended, which leaves one that does not
-# answer yet. The third cannot be pulled, so it starts no backend itself. Only its recovery can
-# have brought the old one back, and can have waited for it: check_rolls_back asks the backend
-# once, as soon as that deployment has ended.
-# Usage: check_restores_version_after_cut_off_recovery <before|after> <image to cut off> <image that ran before>
+# The second is killed in its recovery, before Docker starts the old image again, which leaves
+# no backend. The third cannot be pulled, so it starts no backend itself, and only its recovery
+# can have brought the old one back.
+# Usage: check_restores_version_after_cut_off_recovery <image to cut off> <image that ran before>
 check_restores_version_after_cut_off_recovery() {
-    cut_off_deployment "$2" before run
-    cut_off_deployment "$2" "$1" run
-    check_rolls_back "$UNPUBLISHED_IMAGE" "that cannot be pulled, after a recovery that was cut off $1 docker run," "$3"
+    cut_off_deployment "$1" before run
+    cut_off_deployment "$1" before run
+    check_rolls_back "$UNPUBLISHED_IMAGE" "that cannot be pulled, after a recovery that was cut off," "$2"
+}
+
+# The same, with the second deployment killed right after Docker has started the old image. The
+# test pauses that backend at once, so it cannot answer before the stand-in for docker lets it
+# go on, which is when a deployment waits for it. The third deployment has to do that:
+# check_rolls_back asks the backend once, as soon as that deployment has ended.
+# Usage: check_waits_for_backend_left_starting <image to cut off> <image that ran before>
+check_waits_for_backend_left_starting() {
+    cut_off_deployment "$1" before run
+    cut_off_deployment "$1" after run
+    docker pause "$CONTAINER" >/dev/null
+    check_rolls_back "$UNPUBLISHED_IMAGE" "that cannot be pulled, after a recovery that left its backend starting," "$2"
 }
 
 # Caddy runs the configuration that it has loaded. So a file that was damaged on the host
@@ -360,8 +375,8 @@ main() {
     check_mends_cut_off_deployment "$broken" "$marked"
     # Stopped while the old backend still runs, and then an image that cannot start.
     check_restores_version_before_cut_off stop "$good" "$broken" "$marked"
-    check_restores_version_after_cut_off_recovery before "$good" "$marked"
-    check_restores_version_after_cut_off_recovery after "$good" "$marked"
+    check_restores_version_after_cut_off_recovery "$good" "$marked"
+    check_waits_for_backend_left_starting "$good" "$marked"
     # This one damages the host's Caddyfile, so it comes last.
     check_reports_incomplete_rollback "$broken" "$marked"
     check_no_new_unused_volumes "$unused_volumes_before"
