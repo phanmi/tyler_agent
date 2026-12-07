@@ -6,7 +6,8 @@
 #   - a first deployment becomes healthy and serves the page, and the next one replaces the page;
 #   - an image whose backend cannot start is rolled back, with the previous page;
 #   - an image whose Caddy configuration does not load leaves the page and the backend alone;
-#   - a deployment after one that was cut off starts from the previous web folder;
+#   - a deployment after one that was cut off goes back to the version before that one, and
+#     rolls back to it;
 #   - a rollback that cannot load the previous Caddy configuration says so;
 #   - the deployments leave no Docker volume behind that nothing uses.
 #
@@ -39,6 +40,7 @@ readonly WEB_ROOT="/opt/tyler"
 readonly WEB_DIR="${WEB_ROOT}/web"
 readonly PREVIOUS_WEB_DIR="${WEB_ROOT}/web.previous"
 readonly CADDYFILE="${WEB_DIR}/caddy/Caddyfile.server"
+readonly LOCK_FILE="/run/tyler-deploy.lock"
 readonly BACKEND_UID=10001
 readonly BACKEND_PORT=8080
 readonly TOKEN_HEADER="X-Tyler-Token"
@@ -98,8 +100,13 @@ esac
 FAKE
     # The awslogs driver needs AWS credentials, so the containers use the default log driver.
     # A failed deployment removes its container, so its logs are saved first for fail() to print.
+    # cut_off_deployment names a Docker command: the deployment is killed when it comes to it.
     cat >"${FAKE_BIN}/docker" <<'FAKE'
 #!/usr/bin/env bash
+if [[ "${1:-}" == "${CUT_OFF_AT:-}" ]]; then
+    kill -KILL "$DEPLOYMENT_PID"
+    exit 1
+fi
 if [[ "${1:-} ${2:-}" == "rm --force" ]]; then
     "$REAL_DOCKER" logs --tail "$LOG_TAIL_LINES" "$CONTAINER" >>"$REMOVED_CONTAINER_LOGS" 2>&1 || true
 fi
@@ -117,6 +124,19 @@ FAKE
 
 deploy() {
     PATH="${FAKE_BIN}:${PATH}" bash "$DEPLOY_SCRIPT" "$1" "$AWS_REGION" "$TIME_ZONE"
+}
+
+# Runs a deployment that is killed when it comes to the given Docker command, as a reboot of the
+# host would end it. The first shell only tells the stand-in for docker which process to kill.
+# The stand-in ends a moment after that process, and holds the deployment's lock until then, so
+# this waits for the lock.
+# Usage: cut_off_deployment <image> <docker command>
+cut_off_deployment() {
+    if CUT_OFF_AT="$2" PATH="${FAKE_BIN}:${PATH}" \
+        bash -c 'DEPLOYMENT_PID=$$ exec bash "$@"' bash "$DEPLOY_SCRIPT" "$1" "$AWS_REGION" "$TIME_ZONE"; then
+        fail "a deployment that was to be cut off at docker $2 was reported as deployed"
+    fi
+    flock "$LOCK_FILE" true
 }
 
 start_registry() {
@@ -239,6 +259,19 @@ check_mends_cut_off_deployment() {
     check_rolls_back "$1" "that cannot start, after a deployment that was cut off," "$2"
 }
 
+# A deployment that was stopped after Caddy loaded its page has left that page in place, the
+# previous web folder beside it, and the backend as it was at that moment. The next deployment
+# must go back to the version before the one that was stopped. So its rollback restores that
+# version: its page, and its image whatever backend the host was left with.
+# Usage: check_restores_version_before_cut_off <docker command to stop at>
+#            <image to cut off, without the marker file> <image that cannot start> <image that ran before>
+check_restores_version_before_cut_off() {
+    cut_off_deployment "$2" "$1"
+    [[ "$(proxy_status "${PROXY_URL}/${MARKER}")" == "404" ]] \
+        || fail "a deployment was cut off at docker $1 before Caddy served its page"
+    check_rolls_back "$3" "that cannot start, after a deployment that was cut off at docker $1," "$4"
+}
+
 # Caddy runs the configuration that it has loaded. So a file that was damaged on the host
 # afterwards shows only when a rollback loads it again.
 # Usage: check_reports_incomplete_rollback <image that cannot start> <image that ran before>
@@ -286,6 +319,10 @@ main() {
     check_keeps_backend_container "$unloadable" "$marked"
     check_refuses_stopped_proxy "$good" "$marked"
     check_mends_cut_off_deployment "$broken" "$marked"
+    # Stopped while the old backend still runs, and stopped when it is gone and the new one has
+    # not started.
+    check_restores_version_before_cut_off stop "$good" "$broken" "$marked"
+    check_restores_version_before_cut_off run "$good" "$broken" "$marked"
     # This one damages the host's Caddyfile, so it comes last.
     check_reports_incomplete_rollback "$broken" "$marked"
     check_no_new_unused_volumes "$unused_volumes_before"

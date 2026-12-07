@@ -65,7 +65,7 @@ Create the infrastructure first, following [infra/aws](../../infra/aws/README.md
 
 The workflow builds the image, runs the container smoke test, pushes the image to ECR, and runs `deploy/deploy-on-host.sh` on the host through SSM. One image is one version of the page, of Caddy's configuration and of the backend. The script:
 
-1. Pulls the image, and copies its web folder to the host, beside the one in use.
+1. Pulls the image, and copies its web folder to the host, beside the one in use. It writes the image's name into the copy.
 2. Puts the new web folder in place, and has Caddy load its configuration. Caddy is not started again, and the old container still runs.
 3. Stops the old container. A chat in progress is lost. Until the container has stopped, the new page is served beside the old backend.
 4. Starts the new image, and polls `GET /api/llm/settings` with the token.
@@ -80,11 +80,15 @@ Before step 1 the script checks the host, and it changes nothing on a host that 
 A deployment can fail in two ways, and the workflow fails with it:
 
 - **Caddy does not load the new configuration** in step 2. The script puts the previous web folder back. The backend is not touched.
-- **The new image crashes, or does not answer within 3 minutes,** in step 4. The script puts the previous web folder back, has Caddy load it, and starts the previous image. If Caddy does not load the previous configuration again, the script says that the rollback is not complete.
+- **The new image crashes, or does not answer within 3 minutes,** in step 4. The script puts the previous web folder back, has Caddy load it, and starts the image that web folder came out of. If Caddy does not load the previous configuration again, the script says that the rollback is not complete.
 
 A rollback restores the page and the image, not the data, so anything the failed image wrote stays on the volume.
 
-A deployment that was stopped on the way, for example by a reboot of the host, can leave the host without a web folder, and the previous one beside it. The next deployment puts the previous one back and goes on.
+A deployment can also be stopped on the way, for example by a reboot of the host. The workflow fails when the host does not report a success. Run the deployment again:
+
+- **Until the next deployment, the host stays as it was left.** It can serve the new page beside the old backend, or have no backend.
+- **The next deployment first undoes the one that was stopped.** That one did not reach step 5, so the previous web folder is still on the host. The script puts it back, and has Caddy load it.
+- **If the next deployment fails too, it rolls back to the version before the one that was stopped:** that web folder, and the image it came out of. The backend that the stopped deployment left on the host does not count.
 
 A page that is open on a phone during a deployment keeps the scripts it has loaded. The next open gets the new page.
 
@@ -103,7 +107,7 @@ Workflow logs are public, so they never include the output of the deployed backe
 - **A deployment:** the first one starts the backend and serves the page, and the next one replaces the page. The deployments leave no Docker volume behind that nothing uses.
 - **A configuration that Caddy does not load:** the previous page is served, and the backend's container is the same one as before.
 - **A rollback:** an image whose backend cannot start leaves the previous image running and the previous page served. When Caddy cannot load the previous configuration again, the script says that the rollback is not complete.
-- **A deployment that was cut off:** the next one starts from the previous web folder.
+- **A deployment that was cut off:** the next one goes back to the version before it. The test stops a deployment at three points: between the two moves of the web folder, when Caddy serves the new page and the old backend still runs, and when the old backend is gone and the new one has not started. For the last two it kills the script. Each time the next deployment's rollback leaves the page and the image from before.
 
 The **Backend container smoke** CI job runs both scripts and the worker bundle tests against the Linux build. Neither script reaches a real host, so the public certificate and the host's first boot are seen only on AWS.
 

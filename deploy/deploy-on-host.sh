@@ -3,7 +3,7 @@
 # backend container with what the given image holds, as one version. If Caddy does not load the
 # new configuration, it puts the previous web folder back and leaves the backend alone. If the
 # new backend does not become healthy, it restores the previous web folder and the previous
-# image.
+# image. A deployment that was stopped on the way is undone at the start of the next one.
 #
 # The output reaches public GitHub Actions logs, so this prints neither the token nor container
 # logs. Container logs are in CloudWatch.
@@ -25,20 +25,23 @@ readonly WEB_ROOT="/opt/tyler"
 readonly TOKEN_PARAMETER="/tyler/access-token"
 readonly LOG_GROUP="/tyler/containers"
 
-# The web folder holds the page and Caddy's configuration, as the image has them. Caddy sees the
-# web root under the same path as the host does (start-proxy-on-host.sh). A deployment keeps two
-# more folders beside it:
+# The web folder holds the page and Caddy's configuration, as the image has them, and the name
+# of that image (IMAGE_RECORD). Caddy sees the web root under the same path as the host does
+# (start-proxy-on-host.sh). A deployment keeps two more folders beside it:
 #   web.new       the copy out of the new image, until put_new_web_in_place moves it in
 #   web.previous  the folder that was in place, until the new backend has become healthy
-# Both are gone when a deployment ends, whether it succeeded or rolled back. A deployment that
-# was stopped on the way can leave either behind, or leave web.previous and no web folder. The
-# next deployment mends that before it goes on (recover_web_folder, copy_web_from_image,
-# put_new_web_in_place).
+# Both are gone when a deployment ends, whether it succeeded or rolled back. So a web.previous
+# at the start means that the last deployment was stopped on the way, for example by a reboot of
+# the host. That folder is then the last version that a deployment ended with, and
+# recover_cut_off_deployment puts it back before this deployment goes on. A web.new at the start
+# is a leftover that copy_web_from_image removes.
 readonly IMAGE_WEB_DIR="/app/web"
 readonly WEB_DIR="${WEB_ROOT}/web"
 readonly NEW_WEB_DIR="${WEB_ROOT}/web.new"
 readonly PREVIOUS_WEB_DIR="${WEB_ROOT}/web.previous"
 readonly CADDYFILE="${WEB_DIR}/caddy/Caddyfile.server"
+# A file in a web folder. It lies beside the page's folder, so Caddy does not serve it.
+readonly IMAGE_RECORD="image"
 
 readonly BACKEND_PORT=8080
 readonly TOKEN_HEADER="X-Tyler-Token"
@@ -71,18 +74,12 @@ require_data_volume() {
     mountpoint --quiet "$DATA_MOUNT" || fail "${DATA_MOUNT} is not mounted"
 }
 
-# A deployment that was stopped while it replaced the web folder leaves none, and the previous
-# one beside it. That one is put back, so that this deployment starts from it.
-recover_web_folder() {
-    [[ ! -d "$WEB_DIR" && -d "$PREVIOUS_WEB_DIR" ]] || return 0
-    mv "$PREVIOUS_WEB_DIR" "$WEB_DIR"
-    echo "The last deployment was cut off, so the previous web folder was put back."
-}
-
 # A host from before Caddy served the page has no web folder, and its Caddy could not see one.
-# Stopping here leaves that host's backend running.
+# Stopping here leaves that host's backend running. A deployment that was stopped between the
+# two moves of put_new_web_in_place has left only the previous web folder, and that host can
+# serve the page.
 require_web_folder() {
-    [[ -d "$WEB_DIR" ]] \
+    [[ -d "$WEB_DIR" || -d "$PREVIOUS_WEB_DIR" ]] \
         || fail "${WEB_DIR} is missing, so this host cannot serve the page. Create the host again as infra/aws/README.md says."
 }
 
@@ -100,9 +97,10 @@ pull_image() {
     docker pull --quiet "$IMAGE" >/dev/null
 }
 
-# Copies the web folder out of the image, beside the one in use. The container is only created
-# and never started. Docker gives it a volume for the image's data folder, which goes with it.
-# A deployment that was cut off can have left a copy behind.
+# Copies the web folder out of the image, beside the one in use, and writes the image's name
+# into the copy. The container is only created and never started. Docker gives it a volume for
+# the image's data folder, which goes with it. A deployment that was cut off can have left a
+# copy behind.
 copy_web_from_image() {
     local holder copied=true
     rm -rf "$NEW_WEB_DIR"
@@ -111,6 +109,13 @@ copy_web_from_image() {
     docker rm --volumes "$holder" >/dev/null
     [[ "$copied" == true ]] \
         || fail "could not copy ${IMAGE_WEB_DIR} out of the image. An image from before the page was added has no such folder."
+    echo "$IMAGE" >"${NEW_WEB_DIR}/${IMAGE_RECORD}"
+}
+
+# Prints the image that the given web folder came out of. Prints nothing for the web folder of
+# a new host, which no deployment has put there.
+web_folder_image() {
+    cat "${1}/${IMAGE_RECORD}" 2>/dev/null || true
 }
 
 read_access_token() {
@@ -119,12 +124,9 @@ read_access_token() {
     export TYLER_ACCESS_TOKEN
 }
 
-# Prints the image the current container runs, or nothing when there is no container.
-current_image() {
-    docker container inspect --format '{{.Config.Image}}' "$CONTAINER" 2>/dev/null || true
-}
-
+# Stops and removes the backend container, when the host has one.
 stop_backend() {
+    docker container inspect "$CONTAINER" >/dev/null 2>&1 || return 0
     docker stop --time "$STOP_GRACE_SECONDS" "$CONTAINER" >/dev/null
     docker rm "$CONTAINER" >/dev/null
 }
@@ -151,23 +153,31 @@ load_proxy_configuration() {
 }
 
 # The previous web folder stays beside the new one until the deployment has succeeded, so that
-# restore_previous_web does not depend on what the previous image holds. A deployment that was
-# cut off can have left an older one behind.
+# restore_previous_web does not depend on what the previous image holds.
 put_new_web_in_place() {
-    rm -rf "$PREVIOUS_WEB_DIR" \
-        && mv "$WEB_DIR" "$PREVIOUS_WEB_DIR" \
+    mv "$WEB_DIR" "$PREVIOUS_WEB_DIR" \
         && mv "$NEW_WEB_DIR" "$WEB_DIR" \
         && load_proxy_configuration
 }
 
-# Undoes put_new_web_in_place. The folder that failed is moved away first and removed last, so
-# that a stop in between leaves what recover_web_folder mends. Fails when Caddy did not load the
-# previous configuration.
+# Puts the previous web folder back, and has Caddy load it. What is in place is moved away
+# first and removed last, so that the page is missing only between two moves. Nothing is in
+# place after a deployment that was stopped between two moves. Fails when Caddy did not load
+# the previous configuration.
 restore_previous_web() {
-    mv "$WEB_DIR" "$NEW_WEB_DIR" \
+    rm -rf "$NEW_WEB_DIR" \
+        && { [[ ! -d "$WEB_DIR" ]] || mv "$WEB_DIR" "$NEW_WEB_DIR"; } \
         && mv "$PREVIOUS_WEB_DIR" "$WEB_DIR" \
         && rm -rf "$NEW_WEB_DIR" \
         && load_proxy_configuration
+}
+
+# Undoes what a deployment that was stopped on the way did to the web folder: see the note on
+# the web folder above. The backend stays as that deployment left it until this one replaces it.
+recover_cut_off_deployment() {
+    [[ -d "$PREVIOUS_WEB_DIR" ]] || return 0
+    restore_previous_web || fail "the last deployment was cut off. ${PROXY_NOT_RESTORED} ${LOG_HINT}"
+    echo "The last deployment was cut off, so the web folder from before it was put back."
 }
 
 # Ends the script after Caddy did not load the new configuration. Caddy still runs the previous
@@ -219,9 +229,9 @@ roll_back() {
 main() {
     take_deployment_lock
     require_data_volume
-    recover_web_folder
     require_web_folder
     require_running_proxy
+    recover_cut_off_deployment
     pull_image
     copy_web_from_image
     read_access_token
@@ -232,11 +242,11 @@ main() {
         keep_previous_version
     fi
 
+    # A rollback goes to the image that the previous web folder came out of. After a deployment
+    # that was cut off, the container on the host can be of another image, or there is none.
     local previous
-    previous="$(current_image)"
-    if [[ -n "$previous" ]]; then
-        stop_backend
-    fi
+    previous="$(web_folder_image "$PREVIOUS_WEB_DIR")"
+    stop_backend
     if ! { start_backend "$IMAGE" && wait_until_ready; }; then
         roll_back "$previous"
     fi
