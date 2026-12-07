@@ -35,6 +35,7 @@ This tracker covers issue #123: running the frontend on iPhone and Android as a 
 | D21 | 2026-12-05 | A phone opens the one name that the host has: `api.` followed by the domain. That is option A of [Q4](#q2-to-q4-decided-as-d19-to-d21). |
 | D22 | 2026-12-06 | A deployment has Caddy load the new configuration before it stops the old backend, and not after. A configuration that does not load then leaves the backend alone. This changes the order in answer 2 of the [design for PR C](#pr-c). It is option C of finding 4 of the review of PR C, decided with the other findings in the words "fix the comment as all as proposed". |
 | D23 | 2026-12-06 | A web folder on the host holds the name of the image it came out of. A previous web folder that is still there when a deployment starts means that the last deployment was cut off. The script then puts that folder back, and its rollback goes to the image the folder names, not to the container on the host. This adds to answer 2 of the [design for PR C](#pr-c). It is option A of the [finding on the fixed PR C](#2026-12-06-pr-c-the-review-of-the-fixed-head), decided in the words "A, fix it, commit and push, reply to the comments". |
+| D24 | 2026-12-06 | A deployment that follows one that was cut off first rolls that one back completely, before it pulls anything: the page, a Caddy that is not up, and the backend, which goes back to the image that the previous web folder names. What does not come back is printed, and the deployment goes on. This extends D23. It is option A of the [two findings on D23's fix](#2026-12-06-pr-c-a-cut-off-deployment-is-rolled-back-completely), decided in the same words, "A, fix it, commit and push, reply to the comments". |
 
 ### Points in #123 the maintainer has not confirmed
 
@@ -162,7 +163,7 @@ The PR C design says how the server gets the same two files. In both places Cadd
 
 ### PR C
 
-It changes what a deploy ships. The design below was written in step 16, and the maintainer approved it on 2026-12-05 (D18). Its three questions were decided as it proposed ([D19 to D21](#q2-to-q4-decided-as-d19-to-d21)). It stands here as it was approved. The [execution record](#2026-12-05-steps-17-and-18-the-server-serves-the-page) says where the code differs from it. D22 changed the order of a deployment afterwards: steps 2 and 3 of answer 2 change places, and a failed step 3 no longer starts the previous image, because the backend was not stopped. D23 added what a deployment does after one that was cut off.
+It changes what a deploy ships. The design below was written in step 16, and the maintainer approved it on 2026-12-05 (D18). Its three questions were decided as it proposed ([D19 to D21](#q2-to-q4-decided-as-d19-to-d21)). It stands here as it was approved. The [execution record](#2026-12-05-steps-17-and-18-the-server-serves-the-page) says where the code differs from it. D22 changed the order of a deployment afterwards: steps 2 and 3 of answer 2 change places, and a failed step 3 no longer starts the previous image, because the backend was not stopped. D23 and D24 added what a deployment does after one that was cut off.
 
 **How it is today.** The host runs two containers on one Docker network.
 
@@ -1027,4 +1028,58 @@ The automated review looked at PR C again, after the fixes and after the record 
 | As before the fix: the page of the deployment that was cut off stays, and the previous web folder is thrown away | At the kill at `docker stop`: `expected` the image from before `to be running, found` the image of the deployment that was killed |
 | As before the fix: a rollback goes to the image of the container on the host | At the kill at `docker run`: `the new image did not become healthy and there is no previous image`. The kill at `docker stop` passed, because the old container still runs there. |
 
+- **Still not run:** anything on AWS, and part 1 of the PC check.
+
+### 2026-12-06 PR C: a cut-off deployment is rolled back completely
+
+The automated review looked at the head with D23's fix and had two findings. Both are about what that fix left open.
+
+- **Finding 1: the check of Caddy runs before the recovery.** The review says that after a reboot between the two moves of the web folder, Caddy cannot start without the folder, so the script refuses the host before it puts the previous folder back.
+  - **Checked against the code and Docker's source:** the effect holds, and the way to it is another one. The host's Caddy runs with `--restart unless-stopped`. Docker reports a container that it keeps starting again as running, so `require_running_proxy` passes.
+  - **What did go wrong:** the recovery put the folder back and asked Caddy to reload while Caddy was between two starts. The deployment stopped and said that Caddy did not load the previous configuration, which was not the reason. The next deployment worked, because Docker starts Caddy within a minute once the folder is back.
+  - **The agent made this worse with D23's fix.** Before it, the folder went back first, and Caddy had the time of the image pull to come up.
+  - **The test did not cover it.** Its Caddy had no restart policy, and was never started again without a web folder.
+- **Finding 2: the recovery restores only the page.** The review says that a deployment that fails at the pull, the copy or the token, after the recovery, leaves the old page with whatever backend the cut-off deployment left.
+  - **Checked against the code:** it holds.
+  - **Cut off with no backend:** the host ends with the old page and no backend.
+  - **Cut off after the new backend started:** the host was on one version, the new one. The recovery put the old page back, so a pull that failed left it mixed. That is worse than the review says.
+  - **A new configuration that does not load** has the same gap. The script says "the backend was not touched", which is true and not enough there.
+- **The options:** A, roll the cut-off deployment back completely at the start: the page, Caddy and the backend. B, only the order: the folder before the check of Caddy, and the pull, the copy and the token before the recovery. C, won't fix in this PR. The agent proposed A.
+- **Decided:** A for both, in the words "A, fix it, commit and push, reply to the comments" (D24).
+- **What was done:**
+  - **The page comes first.** `recover_cut_off_deployment` puts the previous web folder back and has Caddy load it.
+  - **A Caddy that is not up is started again.** When Caddy does not take the configuration, `start_proxy_again` looks whether it is up. If not, it restarts the container, which skips Docker's wait, and then waits up to 30 seconds for Caddy to take the configuration. A Caddy that is up is not restarted: one that refuses the configuration would not come back.
+  - **The backend goes back to the image that the web folder names.** If the host still runs that image, nothing happens. Otherwise the script stops what is there, starts that image and waits for it. A new host has no such image, and ends with no backend.
+  - **The token is read before the recovery,** because the recovery may start a backend.
+  - **What does not come back is printed, and the deployment goes on.** A host whose previous version does not come back is mended only by a new deployment, so stopping there would help nobody.
+  - **The check of Caddy stays before the recovery.** A Caddy that Docker keeps starting again passes it, and a Caddy that was stopped is still refused with nothing changed.
+  - **The host gets 20 minutes for the script, and no longer 15,** in `send-deploy-to-host.sh`. The recovery can start a backend and wait for it.
+- **What stays as it is:** between a deployment that was cut off and the next one, the host is as it was left. Closing that needs something that runs when the host starts, which is a design of its own. The agent offered a follow-up issue for it. The maintainer has not said, so none is opened.
+- **The deployment test:**
+  - **Its Caddy has the host's restart policy,** `--restart unless-stopped`. The smoke test's Caddy has it too, because both start it with the same function.
+  - **The check for a stop between the two moves now restarts Caddy,** as a reboot does. It waits until Docker has started Caddy eight times, so that the next start is 25 seconds away, as it is when a deployment comes minutes after a reboot.
+  - **The deployment that is killed at `docker run` is followed by an image that cannot be pulled.** That deployment starts no backend, so only its recovery can have brought the old one back.
+  - **`check_backend_runs` says so when there is no backend container.**
+- **Tried on the development machine:** `bash -n` on the scripts in `deploy/`. The deployment script ran with the stand-ins in fourteen cases. This shows the script's own flow, and nothing about Docker or Caddy. The cases:
+  - a reboot between the two moves, with a Caddy that is not up;
+  - a deployment killed at `docker run`, followed by an image that cannot be pulled, with no backend left and with the killed deployment's backend left;
+  - a deployment killed at `docker stop`, followed by an image that cannot be pulled, where no backend was started;
+  - a new host whose first deployment was killed with its backend left;
+  - an image from before that does not become healthy in the recovery, and a Caddy that is up and does not load the previous configuration, where the deployment went on in both;
+  - a Caddy that is stopped, where nothing was changed;
+  - the six cases of the earlier records that this change touches.
+- **Shown to fail,** as before. The draft PR of the throwaway branch was [#141](https://github.com/phanmi/tyler_agent/pull/141), which is closed, and the branch is deleted. Each job's log was read:
+
+| What was broken | The check that failed, as the scripts printed it |
+|---|---|
+| Nothing | None: both scripts passed. |
+| A Caddy that is not up is not started again | At the reboot between the two moves: `Caddy answered HTTP 000 for the page`. Before it, the deployment said that Caddy loaded neither the new configuration nor the previous one. |
+| The recovery puts only the page back | At the kill at `docker run`, after the pull failed: `expected` the image from before `to be running, found no backend container` |
+| As before D23: the page of the deployment that was cut off stays | At the kill at `docker stop`: `expected` the image from before `to be running, found` the image of the deployment that was killed |
+
+- **What the job that broke nothing showed,** which was the first run of this fix with Docker and Caddy:
+  - **A Caddy that Docker keeps starting again passes the check of the host.** That was read in Docker's source before, and not run. The first reload then got `Container ... is restarting, wait until the container is running` from Docker.
+  - **The recovery started Caddy again, and Caddy took the configuration.** The page was served after the deployment's rollback.
+  - **After the kill at `docker run`, the recovery started the image from before.** The pull then failed with `not found`, and that image ran.
+- **No longer shown:** the job of #140 that sent a rollback to the image of the container on the host. After a complete recovery that container is the image that the web folder names, so the two no longer differ in any state that the test reaches.
 - **Still not run:** anything on AWS, and part 1 of the PC check.
