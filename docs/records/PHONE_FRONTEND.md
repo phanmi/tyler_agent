@@ -45,6 +45,7 @@ This tracker covers issue #123: running the frontend on iPhone and Android as a 
 | D31 | 2026-12-07 | `App` forgets a given-back message once the message field has it. A draft is lost when the user leaves Chat, as before. That is option A of [Q7](#q5-to-q8-decided-as-d29-to-d32). |
 | D32 | 2026-12-07 | A chat request that arrives after the backend said that it does not know the message stays possible, and runs. That is option A of [Q8](#q5-to-q8-decided-as-d29-to-d32). |
 | D33 | 2026-12-07 | A write that Java refused keeps counting as one that may be saved. `saved` stays what the session's ledger holds (D30), and the ledger marks every write operation that failed as one whose end is not known. So the page warns about the Calendar for a message whose write a validator refused, where nothing was saved. It is option A of [the finding of step 20](#2026-12-07-pr-d-a-refused-write-still-counts-as-maybe-saved), decided in the words "A, commit and push step 20, then start step 21". |
+| D34 | 2026-12-07 | PR D resolves every open issue numbered 130 to 137: [#130](https://github.com/phanmi/tyler_agent/issues/130), [#132](https://github.com/phanmi/tyler_agent/issues/132), [#133](https://github.com/phanmi/tyler_agent/issues/133), [#134](https://github.com/phanmi/tyler_agent/issues/134), [#136](https://github.com/phanmi/tyler_agent/issues/136) and [#137](https://github.com/phanmi/tyler_agent/issues/137). The numbers 131 and 135 are merged PRs of this work. This widens D17 by #130, #136 and #137, and it takes the place of the small PR of its own that #136 was to get. The maintainer set it in the words "I want to make a requirement where all issues from 130 to 137 needs to be resolved by this pr". The [execution record](#2026-12-07-pr-d-it-resolves-every-open-issue-from-130-to-137) says what follows, and what in it is the agent's reading. |
 
 ### Points in #123 the maintainer has not confirmed
 
@@ -152,13 +153,13 @@ The work is the four PRs A to D, and one more that has only the documents of ste
 - **A. Start in a browser and sign in.** It has the backend and frontend changes for signing in, and the Caddy setup for the development machine, so that the phones can be checked from this PR on.
 - **B. Phone layout.** It has the layout, the manifest and icons, and what the app does when a chat is cut off.
 - **C. Serving on the server.** Caddy on the server serves the built files beside `/api`, and a deploy ships them.
-- **D. One chat message, one run.** The backend can tell one chat message from another, so a message runs once however often its request arrives, and the page can ask what became of it. It addresses #132, #133 and #134, which came out of the reviews of PR B.
+- **D. One chat message, one run.** The backend can tell one chat message from another, so a message runs once however often its request arrives, and the page can ask what became of it. It addresses #132, #133 and #134, which came out of the reviews of PR B. It also resolves #130, #136 and #137 (D34): signing out on the server, two faults of the food calendar, and a development launcher that keeps running after it is stopped.
 
-Switching the server on is done by hand after the PRs of this work. It is not part of #123. That PR D is one of the PRs it waits for is the agent's reading of D17.
+Switching the server on is done by hand after the PRs of this work. It is not part of #123. PR D is one of the PRs it waits for: #130 is done before the server is switched on (D15), and PR D has #130 (D34).
 
 ## Designs to approve first
 
-PRs A, C and D each need a short design that the maintainer approves before the code is written.
+PRs A, C and D each need a short design that the maintainer approves before the code is written. PR D needs a second one, for signing out on the server (#130, step 25), which came into the PR with D34.
 
 ### PR A
 
@@ -414,7 +415,7 @@ The PR's Verification section records the three results, and names the Windows v
 
 ### PR D: one chat message, one run
 
-These steps are the agent's draft from the three issues. The issues have the acceptance criteria.
+These steps are the agent's draft from the six issues that PR D resolves (D17, D34). The issues have the acceptance criteria. Those of #136 and #137 are the agent's draft, and the maintainer has not confirmed them. Steps 25 to 28 came with D34, and their order is the agent's draft too.
 
 | | Step | Needs the maintainer |
 |---|---|---|
@@ -424,6 +425,10 @@ These steps are the agent's draft from the three issues. The issues have the acc
 | 22 | After a cut-off chat, decide what became of the message from what the server says about that one message, and not from the text of the conversation (#133). The developer guide and the [user guide](../guides/PHONE.md) then lose what they say about the guess. | |
 | 23 | Show a message that was given back in the message field once (#134). | |
 | 24 | Try through Caddy whether Chrome sends a chat request again when its connection breaks, and say in the PR what was seen (#132). | |
+| 25 | Write the design for signing out on the server (#130). It says what becomes of D4, and whether the page's own cancelling of its requests stays. | Approval |
+| 26 | In the backend, refuse after a sign-out what the browser held and what a late answer gives it, whichever tab the answer belongs to, and also after a restart. Every other signed-in browser stays signed in (#130). The developer guide and the [user guide](../guides/PHONE.md) then lose what they say about another tab. | |
+| 27 | In the food calendar, have a confirmed delete either delete what was confirmed or say that it did not. Read the shown day again after a chat answer that is an error (#136). | |
+| 28 | Have the development launcher end when it is stopped while its front server starts, with no server left listening (#137). | |
 | PC | **[The PC check](#the-pc-check), mandatory:** the desktop app still runs on a PC with this PR's changes. | |
 
 ### For every PR
@@ -440,7 +445,7 @@ These steps are the agent's draft from the three issues. The issues have the acc
 | The app's address opens Tyler in the three browsers. | 5, 7, 17 |
 | Tyler can be added to the home screen with its own name and icon, and opens without the address bar. | 12 |
 | The first open asks for the token. The right token opens Tyler and is not asked for again. A wrong one is refused. | 3, 6 |
-| The user can sign the phone out from inside the app. | 3, 6, and #130 for a request from another tab (D15) |
+| The user can sign the phone out from inside the app. | 3, 6, and in PR D: 26 for a request from another tab (#130, D15) |
 | The app asks for the token again when the server no longer accepts what the phone holds. | 6 |
 | **Keeping the token** | |
 | The token is in an `HttpOnly`, `Secure` cookie, and not in the browser's storage. | 3 |
@@ -467,12 +472,14 @@ These steps are the agent's draft from the three issues. The issues have the acc
 | The docs say which phones are supported, how to add Tyler to the home screen, how to sign in, and what to do when the token is replaced. | 14 |
 | The docs say how to serve the app to a phone from the development machine. | 8 |
 
+Steps 27 and 28 cover no criterion of #123. They are in PR D by D34, and #136 and #137 have their criteria.
+
 ## What only the maintainer can do
 
-- **Approve the three designs,** in steps 2, 16 and 19.
+- **Approve the designs,** in steps 2, 16, 19 and 25.
 - **Check on the real phones,** in steps 9 and 15. That includes installing the root certificate of Caddy's local certificate authority on each phone.
 - **Decide each review finding.**
-- **Switch the server on,** after the PRs of this work and #130 (D15). [The split](#the-split) says how PR D is read here.
+- **Switch the server on,** after the PRs of this work. #130 is in the last of them, PR D (D15, D34).
 
 ## Not known yet
 
@@ -1441,3 +1448,23 @@ The page now sends an ID with each message, and it cancels a chat request that s
 - **Documents:** the developer guide says that each message has its own ID and who cancels a chat request, and it no longer lists the two cases of #132 as not covered. The [user guide](../guides/PHONE.md) has nothing on a screen that stays at "Thinking...", so it did not change.
 
 Step 22 is next.
+
+### 2026-12-07 PR D: it resolves every open issue from 130 to 137
+
+- **The requirement** is the maintainer's, in the words "I want to make a requirement where all issues from 130 to 137 needs to be resolved by this pr". It is D34.
+- **What the numbers are:** six open issues, #130, #132, #133, #134, #136 and #137. The numbers 131 and 135 are PRs of this work, and both are merged.
+- **What PR D had before:** #132, #133 and #134 (D17).
+- **What is new in it:**
+  - **#130,** signing out on the server. D15 put it before the server is switched on, and named no PR for it. The issue asks for a design first, which says what becomes of D4. It is the largest of the three: it changes what the cookie holds and what the filter checks, and the server keeps something over a restart.
+  - **#136,** the two faults of the food calendar. It was to get a small PR of its own, by [the decision of 2026-12-02](#2026-12-02-step-14-a-second-review-and-the-findings-are-decided). D34 takes that PR's place.
+  - **#137,** the development launcher that keeps running. It had low priority, and no PR was named for it.
+- **What changed in the plan:** steps 25 to 28, one more design to approve (step 25), the row of the sign-out criterion in [the table of #123's criteria](#how-the-steps-cover-123), and [the split](#the-split).
+- **The agent's reading, and not the maintainer's words:**
+  - **"Resolved"** is read as: the PR meets the acceptance criteria of each of the six issues, and its description names each with a closing word, so that merging the PR closes them.
+  - **The order of steps 25 to 28.** Only step 26 waits for another one: step 25 and its approval. Step 27 changes `handleSend` in `App`, which steps 22 and 23 change too, so it comes after them.
+  - **The acceptance criteria of #136 and #137** are the agent's draft in the issues. They are taken as they stand until the maintainer changes them.
+- **To keep in view for step 25:** steps 21 and 22 count a chat request that signing out cancelled as a cut-off chat. #130 leaves it to its design whether the page keeps cancelling its requests when it signs out.
+- **Not done:** no issue was changed. The text of #136 still speaks of a small PR of its own.
+- **The name of the PR,** "One chat message, one run", no longer says all that the PR holds. Its title is chosen when the PR is opened.
+
+Step 22 is still next.
