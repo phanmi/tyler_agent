@@ -1,189 +1,39 @@
+# Throwaway: shows that the checks of deploy/test-deploy-on-host.sh for a deployment that was
+# cut off fail without what they check. One job breaks one thing, and passes when the scripts
+# fail with the expected words. Never merged.
 name: CI
 
 on:
   pull_request:
-    branches: [main]
-  push:
     branches: [main]
 
 permissions:
   contents: read
 
 jobs:
-  build:
-    name: Build and test
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Python tooling
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
-        with:
-          version: '0.13.1'
-
-      # uv provides the pinned Windows build that setup-python's manifest lacks.
-      - name: Install pinned Python
-        working-directory: agent-python
-        run: uv python install
-
-      - name: Install Python dependencies
-        working-directory: agent-python
-        run: uv sync --locked --group dev
-
-      - name: Check Python formatting, lint, and types
-        working-directory: agent-python
-        run: |
-          uv run --locked ruff format --check src tests evals
-          uv run --locked ruff check src tests evals
-          uv run --locked mypy --platform linux
-          uv run --locked mypy --platform win32
-
-      - name: Run Python tests
-        working-directory: agent-python
-        run: uv run --locked pytest tests
-
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '26'
-          cache: maven
-
-      - name: Build and test backend
-        run: mvn --batch-mode clean verify
-
-      - name: Set up Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install frontend dependencies
-        working-directory: frontend
-        run: npm ci
-
-      # Runs in the required Build and test job, so formatting and lint failures block merging.
-      - name: Check frontend formatting and lint
-        working-directory: frontend
-        run: |
-          npm run format:check
-          npm run lint
-
-      - name: Run frontend supporting tests
-        working-directory: frontend
-        run: |
-          npm run test:startup
-          npm run test:version
-
-      - name: Build frontend
-        working-directory: frontend
-        run: npm run build
-
-      - name: Check frontend types and UI tests
-        working-directory: frontend
-        run: |
-          npm run typecheck
-          npm run test:ui
-
-  container:
-    name: Backend container smoke
+  checks-fail:
+    name: ${{ matrix.break }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - break: none
+            expect: ""
+          - break: no-proxy-restart
+            expect: "Caddy answered HTTP"
+          - break: recovery-leaves-backend
+            expect: "to be running, found no backend container"
+          - break: cut-off-page-stays
+            expect: "to be running, found localhost:5000/"
     steps:
       - uses: actions/checkout@v4
-      - name: Build the worker stage
-        run: docker build --target worker-build --tag tyler-worker-build:ci .
-      - name: Test the Linux worker bundle
-        run: >-
-          docker run --rm tyler-worker-build:ci
-          uv run --locked pytest tests/test_worker.py
-          --worker-executable dist/tyler-agent-worker/tyler-agent-worker
+      - name: Break one thing
+        run: bash .github/show-checks-fail/break.sh "${{ matrix.break }}"
       - name: Build the backend image
         run: docker build --tag tyler-backend:ci .
-      - name: Smoke-test the backend image
-        run: bash deploy/smoke-test-image.sh tyler-backend:ci
-      - name: Test deploying and rolling back on a host
-        run: sudo bash deploy/test-deploy-on-host.sh tyler-backend:ci
-
-  windows-package:
-    name: Windows packaged smoke
-    needs: build
-    runs-on: windows-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install Python tooling
-        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
-        with:
-          version: '0.13.1'
-      - name: Install pinned Python
-        working-directory: agent-python
-        run: uv python install
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '26'
-          cache: maven
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - name: Install locked build dependencies
-        shell: pwsh
-        run: |
-          uv sync --project agent-python --locked --group dev
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          npm ci --prefix frontend
-          exit $LASTEXITCODE
-      - name: Build backend artifact (tests required by build job)
-        run: mvn --batch-mode -DskipTests package
-      - name: Build and check standalone workers
-        working-directory: agent-python
-        shell: pwsh
-        run: |
-          uv run --locked pyinstaller --noconfirm --distpath dist --workpath build worker.spec
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          uv run --locked pyinstaller --noconfirm --distpath dist --workpath build-desktop-test tests/desktop-worker.spec
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          uv run --locked pytest tests --worker-executable dist/tyler-agent-worker/tyler-agent-worker.exe
-          exit $LASTEXITCODE
-      - name: Build Windows installer
-        working-directory: frontend
-        shell: pwsh
-        run: |
-          npm run test:startup
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          npm run build
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          npm run make
-          exit $LASTEXITCODE
-      - name: Exercise relocated packaged application
-        working-directory: frontend
-        shell: pwsh
-        run: |
-          npm run test:runtime
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          npm run test:desktop
-          exit $LASTEXITCODE
-      - name: Preserve smoke diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: windows-smoke-evidence
-          path: |
-            target/desktop-smoke-*/report.json
-            target/desktop-smoke-*/runtime-preflight.log
-            target/java-runtime-*/result.json
-            target/desktop-smoke-*/*/desktop.log
-          if-no-files-found: ignore
-      - name: Upload verified Windows artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: tyler-windows
-          path: |
-            frontend/out/Tyler-win32-x64
-            frontend/out/make/squirrel.windows/x64
-          if-no-files-found: error
+      - name: Run the two test scripts
+        env:
+          EXPECT: ${{ matrix.expect }}
+        run: bash .github/show-checks-fail/run.sh
