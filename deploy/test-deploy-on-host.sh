@@ -6,8 +6,8 @@
 #   - a first deployment becomes healthy and serves the page, and the next one replaces the page;
 #   - an image whose backend cannot start is rolled back, with the previous page;
 #   - an image whose Caddy configuration does not load leaves the page and the backend alone;
-#   - a deployment after one that was cut off goes back to the version before that one, and
-#     rolls back to it;
+#   - a deployment after one that was cut off first goes back to the version before that one:
+#     the page, a Caddy that could not start after a reboot, and the backend;
 #   - a rollback that cannot load the previous Caddy configuration says so;
 #   - the deployments leave no Docker volume behind that nothing uses.
 #
@@ -27,6 +27,11 @@ readonly REGISTRY_CONTAINER="tyler-deploy-test-registry"
 readonly REGISTRY="localhost:5000"
 readonly REGISTRY_READY_SECONDS=30
 readonly VARIANT_IMAGE_PREFIX="tyler-deploy-test"
+# An image that the registry does not have, so a deployment of it fails at the pull.
+readonly UNPUBLISHED_IMAGE="${REGISTRY}/tyler-backend:not-published"
+# After this many starts in a row that failed, Docker waits 25 seconds before the next one.
+readonly PROXY_RESTARTS_BEFORE_LONG_WAIT=8
+readonly PROXY_RESTARTS_TIMEOUT_SECONDS=90
 readonly AWS_REGION="us-east-2"
 readonly TIME_ZONE="UTC"
 readonly REQUEST_TIMEOUT_SECONDS=10
@@ -183,8 +188,8 @@ start_proxy() {
 
 check_backend_runs() {
     local image status
-    image="$(docker inspect --format '{{.Config.Image}}' "$CONTAINER")"
-    [[ "$image" == "$1" ]] || fail "expected ${1} to be running, found ${image}"
+    image="$(docker inspect --format '{{.Config.Image}}' "$CONTAINER" 2>/dev/null || true)"
+    [[ "$image" == "$1" ]] || fail "expected ${1} to be running, found ${image:-no backend container}"
     status="$(curl --silent --max-time "$REQUEST_TIMEOUT_SECONDS" --output /dev/null --write-out '%{http_code}' \
         --header "${TOKEN_HEADER}: ${TEST_ACCESS_TOKEN}" "$HEALTH_URL" || true)"
     [[ "$status" == "200" ]] || fail "the backend answered HTTP ${status}"
@@ -250,26 +255,39 @@ check_refuses_stopped_proxy() {
     wait_for_proxy 200 /
 }
 
-# A deployment that was stopped between the two moves of the web folder leaves the previous one
-# and no web folder. The next deployment must start from the previous one, which is then what
-# its rollback serves.
+# Docker starts a Caddy that ends by itself again, and waits twice as long before each start.
+# This waits until that wait is long, as it is when a deployment comes minutes after a reboot.
+wait_until_proxy_restarts_slowly() {
+    local deadline=$((SECONDS + PROXY_RESTARTS_TIMEOUT_SECONDS))
+    until (($(docker inspect --format '{{.RestartCount}}' "$PROXY_CONTAINER") >= PROXY_RESTARTS_BEFORE_LONG_WAIT)); do
+        ((SECONDS < deadline)) || fail "Docker did not start a Caddy without a web folder again and again"
+        sleep 1
+    done
+}
+
+# A host that started again between the two moves of the web folder has the previous one and no
+# web folder. Caddy cannot start without its configuration, so Docker keeps starting it again.
+# The next deployment must put the previous web folder back and get Caddy to run, and that
+# folder is then what its rollback serves.
 # Usage: check_mends_cut_off_deployment <image that cannot start> <image that ran before>
 check_mends_cut_off_deployment() {
     mv "$WEB_DIR" "$PREVIOUS_WEB_DIR"
+    docker restart "$PROXY_CONTAINER" >/dev/null
+    wait_until_proxy_restarts_slowly
     check_rolls_back "$1" "that cannot start, after a deployment that was cut off," "$2"
 }
 
 # A deployment that was stopped after Caddy loaded its page has left that page in place, the
 # previous web folder beside it, and the backend as it was at that moment. The next deployment
-# must go back to the version before the one that was stopped. So its rollback restores that
-# version: its page, and its image whatever backend the host was left with.
+# must first put the host back on the version before the one that was stopped: its page and its
+# image. So wherever the next deployment fails, that version is what runs afterwards.
 # Usage: check_restores_version_before_cut_off <docker command to stop at>
-#            <image to cut off, without the marker file> <image that cannot start> <image that ran before>
+#            <image to cut off, without the marker file> <image whose deployment fails> <image that ran before>
 check_restores_version_before_cut_off() {
     cut_off_deployment "$2" "$1"
     [[ "$(proxy_status "${PROXY_URL}/${MARKER}")" == "404" ]] \
         || fail "a deployment was cut off at docker $1 before Caddy served its page"
-    check_rolls_back "$3" "that cannot start, after a deployment that was cut off at docker $1," "$4"
+    check_rolls_back "$3" "whose deployment has to fail, after one that was cut off at docker $1," "$4"
 }
 
 # Caddy runs the configuration that it has loaded. So a file that was damaged on the host
@@ -319,10 +337,11 @@ main() {
     check_keeps_backend_container "$unloadable" "$marked"
     check_refuses_stopped_proxy "$good" "$marked"
     check_mends_cut_off_deployment "$broken" "$marked"
-    # Stopped while the old backend still runs, and stopped when it is gone and the new one has
-    # not started.
+    # Stopped while the old backend still runs, and then an image that cannot start.
     check_restores_version_before_cut_off stop "$good" "$broken" "$marked"
-    check_restores_version_before_cut_off run "$good" "$broken" "$marked"
+    # Stopped when the old backend is gone, and then an image that cannot be pulled. That
+    # deployment starts no backend, so only its recovery can have brought the old one back.
+    check_restores_version_before_cut_off run "$good" "$UNPUBLISHED_IMAGE" "$marked"
     # This one damages the host's Caddyfile, so it comes last.
     check_reports_incomplete_rollback "$broken" "$marked"
     check_no_new_unused_volumes "$unused_volumes_before"

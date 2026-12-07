@@ -3,7 +3,7 @@
 # backend container with what the given image holds, as one version. If Caddy does not load the
 # new configuration, it puts the previous web folder back and leaves the backend alone. If the
 # new backend does not become healthy, it restores the previous web folder and the previous
-# image. A deployment that was stopped on the way is undone at the start of the next one.
+# image. A deployment that was stopped on the way is rolled back at the start of the next one.
 #
 # The output reaches public GitHub Actions logs, so this prints neither the token nor container
 # logs. Container logs are in CloudWatch.
@@ -32,9 +32,9 @@ readonly LOG_GROUP="/tyler/containers"
 #   web.previous  the folder that was in place, until the new backend has become healthy
 # Both are gone when a deployment ends, whether it succeeded or rolled back. So a web.previous
 # at the start means that the last deployment was stopped on the way, for example by a reboot of
-# the host. That folder is then the last version that a deployment ended with, and
-# recover_cut_off_deployment puts it back before this deployment goes on. A web.new at the start
-# is a leftover that copy_web_from_image removes.
+# the host. That folder and the image it names are then the last version that a deployment ended
+# with, and recover_cut_off_deployment puts the host back on it before this deployment goes on.
+# A web.new at the start is a leftover that copy_web_from_image removes.
 readonly IMAGE_WEB_DIR="/app/web"
 readonly WEB_DIR="${WEB_ROOT}/web"
 readonly NEW_WEB_DIR="${WEB_ROOT}/web.new"
@@ -48,6 +48,8 @@ readonly TOKEN_HEADER="X-Tyler-Token"
 readonly HEALTH_URL="http://127.0.0.1:${BACKEND_PORT}/api/llm/settings"
 # Longer than the 90 seconds the smoke test allows, because the host is a small burstable instance.
 readonly READY_TIMEOUT_SECONDS=180
+# How long Caddy gets to take a configuration after recover_cut_off_deployment started it again.
+readonly PROXY_START_TIMEOUT_SECONDS=30
 readonly REQUEST_TIMEOUT_SECONDS=10
 readonly POLL_SECONDS=2
 readonly STOP_GRACE_SECONDS=30
@@ -84,6 +86,8 @@ require_web_folder() {
 }
 
 # Only a running Caddy can load the new configuration. Stopping here changes nothing on the host.
+# Docker also reports a container as running that it keeps starting again. That is what Caddy is
+# after a reboot that found no web folder, and recover_cut_off_deployment brings it back.
 require_running_proxy() {
     local running
     running="$(docker container inspect --format '{{.State.Running}}' "$PROXY_CONTAINER" 2>/dev/null || true)"
@@ -172,12 +176,48 @@ restore_previous_web() {
         && load_proxy_configuration
 }
 
-# Undoes what a deployment that was stopped on the way did to the web folder: see the note on
-# the web folder above. The backend stays as that deployment left it until this one replaces it.
+# Gets Caddy to run the configuration in place when it did not take it. After a reboot that
+# found no web folder, Caddy could not start, and Docker keeps starting it again with a wait
+# that grows to a minute. Starting it here skips that wait. A Caddy that is up is not started
+# again: it may be on its way up, and one that refuses the configuration would not come back.
+start_proxy_again() {
+    docker exec "$PROXY_CONTAINER" true >/dev/null 2>&1 \
+        || docker restart "$PROXY_CONTAINER" >/dev/null \
+        || return 1
+    local deadline=$((SECONDS + PROXY_START_TIMEOUT_SECONDS))
+    until load_proxy_configuration; do
+        ((SECONDS < deadline)) || return 1
+        sleep "$POLL_SECONDS"
+    done
+}
+
+# Whether the backend container runs, and is of the given image.
+backend_runs() {
+    local state
+    state="$(docker container inspect --format '{{.State.Running}} {{.Config.Image}}' "$CONTAINER" 2>/dev/null || true)"
+    [[ -n "$1" && "$state" == "true $1" ]]
+}
+
+# Rolls back a deployment that was stopped on the way: see the note on the web folder above.
+# The page comes first, because Caddy cannot start without a web folder. Then the backend goes
+# back to the image that the web folder names, unless it still runs it. So whatever this
+# deployment fails at later, it leaves the host on one version. What does not come back is
+# printed, and this deployment goes on: it replaces the page and the backend anyway.
 recover_cut_off_deployment() {
     [[ -d "$PREVIOUS_WEB_DIR" ]] || return 0
-    restore_previous_web || fail "the last deployment was cut off. ${PROXY_NOT_RESTORED} ${LOG_HINT}"
-    echo "The last deployment was cut off, so the web folder from before it was put back."
+    echo "The last deployment was cut off. Going back to the version before it."
+    restore_previous_web || start_proxy_again || echo "$PROXY_NOT_RESTORED"
+
+    local previous
+    previous="$(web_folder_image "$WEB_DIR")"
+    backend_runs "$previous" && return 0
+    stop_backend
+    # A new host has no version before its first deployment.
+    [[ -n "$previous" ]] || return 0
+    echo "Restoring ${previous}"
+    if ! { start_backend "$previous" && wait_until_ready; }; then
+        echo "The image from before did not become healthy."
+    fi
 }
 
 # Ends the script after Caddy did not load the new configuration. Caddy still runs the previous
@@ -231,10 +271,10 @@ main() {
     require_data_volume
     require_web_folder
     require_running_proxy
+    read_access_token
     recover_cut_off_deployment
     pull_image
     copy_web_from_image
-    read_access_token
 
     # Caddy loads the new configuration while the old backend still runs, so one that does not
     # load costs no time without the backend.
@@ -242,8 +282,7 @@ main() {
         keep_previous_version
     fi
 
-    # A rollback goes to the image that the previous web folder came out of. After a deployment
-    # that was cut off, the container on the host can be of another image, or there is none.
+    # A rollback goes to the image that the previous web folder came out of.
     local previous
     previous="$(web_folder_image "$PREVIOUS_WEB_DIR")"
     stop_backend

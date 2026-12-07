@@ -86,9 +86,12 @@ A rollback restores the page and the image, not the data, so anything the failed
 
 A deployment can also be stopped on the way, for example by a reboot of the host. The workflow fails when the host does not report a success. Run the deployment again:
 
-- **Until the next deployment, the host stays as it was left.** It can serve the new page beside the old backend, or have no backend.
-- **The next deployment first undoes the one that was stopped.** That one did not reach step 5, so the previous web folder is still on the host. The script puts it back, and has Caddy load it.
-- **If the next deployment fails too, it rolls back to the version before the one that was stopped:** that web folder, and the image it came out of. The backend that the stopped deployment left on the host does not count.
+- **Until the next deployment, the host stays as it was left.** It can serve the new page beside the old backend, or have no backend. After a reboot between the two moves of step 2 it has no web folder, so Caddy cannot start.
+- **The next deployment first rolls back the one that was stopped.** That one did not reach step 5, so the previous web folder is still on the host. This happens after the checks of the host and before step 1:
+  - **The page:** the script puts the previous web folder back, and has Caddy load it. A Caddy that could not start is started again.
+  - **The backend:** unless the host still runs the image that this web folder came out of, the script starts that image and waits for it, as in step 4.
+- **Whatever the next deployment then fails at, it leaves the host on one version:** the one before the deployment that was stopped. That holds for a pull that fails too.
+- **What does not come back is printed, and the deployment goes on.** It replaces the page and the backend anyway.
 
 A page that is open on a phone during a deployment keeps the scripts it has loaded. The next open gets the new page.
 
@@ -107,7 +110,10 @@ Workflow logs are public, so they never include the output of the deployed backe
 - **A deployment:** the first one starts the backend and serves the page, and the next one replaces the page. The deployments leave no Docker volume behind that nothing uses.
 - **A configuration that Caddy does not load:** the previous page is served, and the backend's container is the same one as before.
 - **A rollback:** an image whose backend cannot start leaves the previous image running and the previous page served. When Caddy cannot load the previous configuration again, the script says that the rollback is not complete.
-- **A deployment that was cut off:** the next one goes back to the version before it. The test stops a deployment at three points: between the two moves of the web folder, when Caddy serves the new page and the old backend still runs, and when the old backend is gone and the new one has not started. For the last two it kills the script. Each time the next deployment's rollback leaves the page and the image from before.
+- **A deployment that was cut off:** the next one first goes back to the version before it. The test stops a deployment at three points, and for the last two it kills the script:
+  - **Between the two moves of the web folder, with a Caddy that then starts again.** Caddy finds no web folder, and Docker keeps starting it. The next deployment gets it to run, and its rollback serves the previous page.
+  - **When Caddy serves the new page and the old backend still runs.** The next deployment's image cannot start, and its rollback leaves the page and the image from before.
+  - **When the old backend is gone and the new one has not started.** The next deployment's image cannot be pulled, and the page and the image from before run all the same.
 
 The **Backend container smoke** CI job runs both scripts and the worker bundle tests against the Linux build. Neither script reaches a real host, so the public certificate and the host's first boot are seen only on AWS.
 

@@ -34,12 +34,14 @@ host_caddy_image() {
     echo "$image"
 }
 
-# Starts Caddy as the host's first boot does, published on this machine only.
+# Starts Caddy as the host's first boot does: Docker starts it again when it ends by itself.
+# It is published on this machine only.
 # Usage: start_test_proxy <container> <web-root> <network> <backend-address>
 start_test_proxy() {
     local caddy_image
     caddy_image="$(host_caddy_image)"
     bash "$START_PROXY_SCRIPT" "$1" "$2" "$caddy_image" "$3" "$PROXY_SITE_HOST" "$4" \
+        --restart unless-stopped \
         --publish "127.0.0.1:${PROXY_HTTPS_PORT}:443"
 }
 
