@@ -14,8 +14,9 @@ HOST_SCRIPT="$(dirname "${BASH_SOURCE[0]}")/deploy-on-host.sh"
 readonly HOST_SCRIPT
 readonly HOST_NAME_TAG="tyler-host"
 readonly SSM_DOCUMENT="AWS-RunShellScript"
-# Long enough for an image pull, a failed start, and a rollback.
-readonly EXECUTION_TIMEOUT_SECONDS=900
+# Long enough for an image pull, a failed start, and a rollback, when the script first had to
+# roll back a deployment that was cut off.
+readonly EXECUTION_TIMEOUT_SECONDS=1200
 # An unreachable host must not pick up this deployment long after the workflow has given up.
 readonly DELIVERY_TIMEOUT_SECONDS=120
 readonly RESULT_WAIT_SECONDS=$((EXECUTION_TIMEOUT_SECONDS + DELIVERY_TIMEOUT_SECONDS))

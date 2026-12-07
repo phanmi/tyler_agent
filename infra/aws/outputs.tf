@@ -1,5 +1,5 @@
 output "api_url" {
-  description = "Address clients use to reach the backend."
+  description = "Address of the server. A phone's browser opens it, and the API is under /api."
   value       = "https://${local.api_hostname}"
 }
 

@@ -29,6 +29,16 @@ This tracker covers issue #123: running the frontend on iPhone and Android as a 
 | D15 | 2026-11-29 | Signing out while another tab has a request under way is fixed on the server, in [#130](https://github.com/phanmi/tyler_agent/issues/130), and not in PR A. #130 is done before the server is switched on. The [execution record](#2026-11-29-pr-a-the-other-tab-goes-to-130) says how this was decided. |
 | D16 | 2026-12-02 | Two cases of a chat go to [#132](https://github.com/phanmi/tyler_agent/issues/132), with a design first, and not into PR B: a chat request that the browser sends a second time by itself, and a chat request that never ends. The [execution record](#2026-12-02-pr-b-the-nine-findings-are-decided) says how this was decided. |
 | D17 | 2026-12-02 | [#132](https://github.com/phanmi/tyler_agent/issues/132), [#133](https://github.com/phanmi/tyler_agent/issues/133) and [#134](https://github.com/phanmi/tyler_agent/issues/134) are addressed in a fourth PR of this work, PR D. PR B stays as it is. The [execution record](#2026-12-02-pr-b-the-second-review-and-pr-d) says how this was decided, and what in it is the agent's reading. |
+| D18 | 2026-12-05 | The design for PR C is approved, in the words "approve the design, all as proposed". The [execution record](#2026-12-05-steps-17-and-18-the-server-serves-the-page) says where the code differs from it. |
+| D19 | 2026-12-05 | The built frontend and Caddy's configuration reach the host in the backend's image. That is option A of [Q2](#q2-to-q4-decided-as-d19-to-d21). |
+| D20 | 2026-12-05 | The host's first boot starts Caddy, as before. A host that exists is created again once for PR C. That is option A of [Q3](#q2-to-q4-decided-as-d19-to-d21). |
+| D21 | 2026-12-05 | A phone opens the one name that the host has: `api.` followed by the domain. That is option A of [Q4](#q2-to-q4-decided-as-d19-to-d21). |
+| D22 | 2026-12-06 | A deployment has Caddy load the new configuration before it stops the old backend, and not after. A configuration that does not load then leaves the backend alone. This changes the order in answer 2 of the [design for PR C](#pr-c). It is option C of finding 4 of the review of PR C, decided with the other findings in the words "fix the comment as all as proposed". |
+| D23 | 2026-12-06 | A web folder on the host holds the name of the image it came out of. A previous web folder that is still there when a deployment starts means that the last deployment was cut off. The script then puts that folder back, and its rollback goes to the image the folder names, not to the container on the host. This adds to answer 2 of the [design for PR C](#pr-c). It is option A of the [finding on the fixed PR C](#2026-12-06-pr-c-the-review-of-the-fixed-head), decided in the words "A, fix it, commit and push, reply to the comments". |
+| D24 | 2026-12-06 | A deployment that follows one that was cut off first rolls that one back completely, before it pulls anything: the page, a Caddy that is not up, and the backend, which goes back to the image that the previous web folder names. What does not come back is printed, and the deployment goes on. This extends D23. It is option A of the [two findings on D23's fix](#2026-12-06-pr-c-a-cut-off-deployment-is-rolled-back-completely), decided in the same words, "A, fix it, commit and push, reply to the comments". |
+| D25 | 2026-12-06 | The rollback of D24 brings the backend back first and the page last. The previous web folder is the only sign that a deployment was cut off, so it stays where it is until the backend step has ended, and a rollback that is cut off too is done again by the next deployment. This changes the order of D24. It is option A of the [finding on D24's fix](#2026-12-06-pr-c-the-sign-of-a-cut-off-deployment-stays-until-the-backend-is-back), decided in the same words once more. |
+| D26 | 2026-12-06 | The rollback of D24 waits for a backend of the image from before that already runs, as it waits for one that it started. It starts the image again when that backend does not answer. It is option A of the [finding on D25's fix](#2026-12-06-pr-c-the-recovery-waits-for-a-backend-that-already-runs), decided in the same words again. |
+| D27 | 2026-12-06 | A deployment that was cut off is finished by running the deployment again. Until then the host stays as it was left, and nothing on the host mends it by itself. The workflow that failed is the sign, and the next deployment first rolls back the one that was cut off (D23 to D26). This is the designed behaviour, and no follow-up issue comes out of PR C. It is option B of [the question of the follow-up issue](#2026-12-06-pr-c-a-deployment-that-was-cut-off-is-finished-by-the-next-one), decided in the word "B". |
 
 ### Points in #123 the maintainer has not confirmed
 
@@ -44,6 +54,37 @@ This tracker covers issue #123: running the frontend on iPhone and Android as a 
 ### Waiting for a decision
 
 Nothing is waiting.
+
+### Q2 to Q4, decided as D19 to D21
+
+The three questions of [the design for PR C](#pr-c). The maintainer chose A for each on 2026-12-05, in the words "all as proposed".
+
+**Q2. How the built frontend and Caddy's configuration reach the host.**
+
+- **A. In the backend's image (chosen).** One image holds the backend, the page and Caddy's files. The deploy script copies the page and the files out of it on the host.
+  - One thing is built, pushed and rolled back. No new AWS resource, and no new permission.
+  - The image takes longer to build, and holds files that the backend never reads.
+- **B. A second image, for Caddy,** built from Caddy's image with the page and the files in it.
+  - Each image holds what its container uses.
+  - A deploy pushes two images and replaces two containers, and Caddy is started again on every deploy. It needs a second registry in Terraform, and the permissions for it.
+- **C. A packed file in S3.**
+  - The image stays as it is.
+  - It needs a bucket and permissions for both roles, and two things have to be kept in step and rolled back together.
+
+**Q3. Who starts Caddy on the host.**
+
+- **A. The bootstrap script, as today (chosen).** It knows the host's name from Terraform.
+  - A host that exists is created again once for this PR. The data volume is kept.
+  - A later change to how Caddy is started, such as a new version of Caddy, needs the same. That is so today.
+- **B. The deploy script.** It starts Caddy when Caddy is not running as the script expects.
+  - No host is created again, now or for a later change.
+  - The script needs the host's name, which the workflow does not have today, and Caddy's version would be named in the script and no longer in Terraform.
+
+**Q4. The address that a phone opens.** D2 puts the page on the API's origin, and the host has one name today: the API's, `api.` followed by the domain.
+
+- **A. Keep that one name (chosen).** A phone opens `https://api.<domain>`. Nothing changes in Terraform.
+- **B. Add a second name for the page,** such as `app.<domain>`. Caddy serves the page and `/api` under both names, so D2 holds for each. It needs one more DNS record and one more variable.
+- **What a later change costs:** a sign-in and a home-screen icon belong to one address. Each phone signs in once more and adds the icon again.
 
 ### Q1, decided as D13
 
@@ -125,11 +166,59 @@ The PR C design says how the server gets the same two files. In both places Cadd
 
 ### PR C
 
-It changes what a deploy ships. The design answers:
+It changes what a deploy ships. The design below was written in step 16, and the maintainer approved it on 2026-12-05 (D18). Its three questions were decided as it proposed ([D19 to D21](#q2-to-q4-decided-as-d19-to-d21)). It stands here as it was approved. The [execution record](#2026-12-05-steps-17-and-18-the-server-serves-the-page) says where the code differs from it. D22 changed the order of a deployment afterwards: steps 2 and 3 of answer 2 change places, and a failed step 3 no longer starts the previous image, because the backend was not stopped. D23 to D26 added what a deployment does after one that was cut off, and D27 that nothing else mends it.
 
-- Where the built frontend is kept on the host, and how Caddy gets it.
-- How one deploy ships the frontend and the backend as one version, and how a rollback restores both.
-- What changes in the Terraform and bootstrap files, and whether the host has to be created again for it.
+**How it is today.** The host runs two containers on one Docker network.
+
+- **Caddy** is started once, by the bootstrap script on the host's first boot. That script also writes Caddy's configuration: every request for the host's name goes to the backend.
+- **The backend** is started by a deploy. The workflow builds one image, tests it, pushes it, and runs `deploy/deploy-on-host.sh` on the host. That script stops the old container, starts the new image, and starts the previous image again when the new one does not answer.
+- **Terraform ignores a change to the bootstrap script on a host that exists** (`ignore_changes` in `infra/aws/host.tf`). So what the bootstrap script sets up reaches a host only when the host is created.
+
+**1. Where the built frontend is kept, and how Caddy gets it.**
+
+- **It travels in the backend's image.** The `Dockerfile` gets a stage that builds the frontend, with the Node version that CI uses. The image gets one more folder, `/app/web`:
+  - `/app/web/frontend` has the built files.
+  - `/app/web/caddy` has the repository's `caddy/` folder: the two shared files, and a new `Caddyfile.server`.
+- **The backend does not serve this folder.** Its filter refuses every path without the token, on purpose, and the page files need no token. So Caddy serves them, as on the development machine.
+- **On the host, the deploy script copies `/app/web` out of the image** that it has pulled, to `/opt/tyler/web` on the root disk. No container is run for that. The folder is not on the data volume: it can be made again from the image, and the data volume's snapshots are for data.
+- **Caddy reads the folder.** Its container has `/opt/tyler` mounted, read-only, and runs with `/opt/tyler/web/caddy/Caddyfile.server` as its configuration.
+- **`Caddyfile.server` is the development Caddyfile without the local certificate authority.** It imports `logging.caddy` and `site.caddy`, as answer 6 of PR A's design asks. Its three values come from the container's environment: the host's name, the folder of the built files, and the backend's address. The bootstrap script sets them from Terraform's values. So the image holds nothing that belongs to one host.
+- **Caddy keeps the public certificate it gets today.** Its data stays on the data volume.
+
+**2. How one deploy ships both as one version, and how a rollback restores both.**
+
+- **One image is one version.** The page, Caddy's configuration and the backend in it are built from one commit. The workflow builds, tests, pushes and deploys one image, as today.
+- **A deploy on the host, in order:**
+  1. Pull the image, and copy its web folder to the host, beside the one in use.
+  2. Stop the old backend, as today.
+  3. Put the new web folder in place, and have Caddy load its configuration again.
+  4. Start the new backend and wait until it answers, as today.
+  5. Remove the previous web folder, and the images that are no longer used.
+- **A rollback:** when step 3 or step 4 fails, the script puts the previous web folder back, has Caddy load it again, and starts the previous image.
+- **The previous web folder stays on the host until the new deploy has succeeded.** So a rollback does not depend on what the previous image holds. That matters for the first deploy after this PR, whose previous image has no web folder.
+- **Caddy is not started again by a deploy.** It loads the new configuration while it runs. [Caddy's documentation](https://caddyserver.com/docs/api#post-load) says that when a new configuration fails, "the old config is rolled back into place without downtime". The script takes a failed load for a failed deploy. The documentation does not say what the `caddy reload` command reports when the load fails, so step 17 tries it.
+- **What a phone sees during a deploy** is what it sees today: `/api` does not answer while the backend starts, and a chat in progress is lost. A page that was open before keeps its old scripts until it is opened again. The page file is served with `no-cache`, so the next open gets the new build.
+
+**3. What changes in the Terraform and bootstrap files, and whether the host has to be created again.**
+
+- **The bootstrap script** no longer holds Caddy's real configuration. It still starts Caddy, now with the mount and the three values of answer 1.
+  - Until the first deploy there is no web folder. So the script writes a placeholder `Caddyfile.server` that answers every request with 503 and "Tyler is not deployed yet". Caddy gets its certificate with it, as it does today before the first deploy.
+- **`host.tf`** passes the same values to the bootstrap script as today. There is no new AWS resource and no new permission: the host's role can pull the image already, and the deploy role can push it.
+- **The host is created again once, if one exists.** The Caddy container of an existing host has the old mount, and the bootstrap script runs only on a first boot. `terraform apply -replace=aws_instance.host` does it. The data volume is kept, and Caddy's certificate with it. The backend runs on the new host after the next deploy.
+- **The `Dockerfile`** sets `SERVER_FORWARD_HEADERS_STRATEGY=native`, the setting of D13. `.dockerignore` lets `frontend/` and `caddy/` into the build.
+- **The workflow** is renamed from "Deploy backend" to "Deploy". Its steps stay. The registry keeps its name, `tyler-backend`: a new name would be a new AWS resource.
+
+**4. How it is checked.** Both scripts run in CI's "Backend container smoke" job today.
+
+- **`deploy/smoke-test-image.sh`** also starts Caddy in front of the image, in the server's version and with `Caddyfile.server`, under the name `localhost`. It checks:
+  - the page is served without a token, and with the `Content-Security-Policy` header;
+  - `/api` without a token gets 401;
+  - signing in through Caddy passes, which needs D13's setting;
+  - Caddy's log does not hold the token.
+- **`deploy/test-deploy-on-host.sh`** also checks that a deploy puts the web folder in place, and that a deploy whose backend cannot start brings back the previous web folder with the previous image.
+- **Not checked by these:** the real host and its public certificate. That is seen when the server is switched on, which is not part of #123.
+
+**5. What grows with the next feature.** Nothing in the deploy. A new screen, a new file of the page, or a new rule in `caddy/` travels in the two folders. Not covered: a second host, a deploy without a moment of no answer, and a second address for the page.
 
 ### PR D
 
@@ -258,6 +347,8 @@ These steps are the agent's draft from the three issues. The issues have the acc
 
 ## Not known yet
 
+Step 15 was reported as good on 2026-12-03, with no detail. The entries below that name step 15 stay until the maintainer says what was seen.
+
 - **Whether adding Tyler to the home screen from the development machine behaves as it will from the server.** The development machine has a private certificate, and Android may treat such a site differently when it is added to the home screen. Only the phones can show it, once step 12 has added the manifest. The answer decides whether step 15 can be done in full before the server is switched on.
 - **How Safari on an iPhone treats the on-screen keyboard.** Chrome on Android makes the page shorter, as the viewport tag asks, from version 108. Samsung Internet is built on the same engine, and whether it does the same is for the check on the Galaxy. Safari does not follow that tag. It moves the page so that the field in use shows, and whether that leaves the chat usable is for the first check on an iPhone. No code was written for Safari without a phone to try it on.
 - **Whether a phone leaves a chat request waiting for ever when it puts the page to sleep.** Step 13 acts when the request fails. A request that never ends would leave the screen at "Thinking...". Step 15 finds out, by locking the phone while Tyler answers. What the page does about such a request is for [#132](https://github.com/phanmi/tyler_agent/issues/132) (D16).
@@ -271,6 +362,8 @@ These steps are the agent's draft from the three issues. The issues have the acc
 - **What the browsers call the entries that add Tyler to the home screen.** The [user guide](../guides/PHONE.md) has the makers' names. Google's and Apple's are from their help pages. Samsung's is from a page for developers, because no help page of Samsung's was found for it, and the guide leaves the place of the entry open. Step 15 shows what the Galaxy's two browsers say.
 - **Whether Samsung Internet opens Tyler from the home screen without its address bar.** Tyler has a manifest and no service worker. Chrome's list of what a site needs to be installed names no service worker. Samsung's page for developers says that a site whose manifest asks for `standalone` opens without the address bar. Its pages do not say whether the browser wants a service worker as well. Step 15 shows it. Until then the user guide has a line for the case that it does not: add Tyler from Chrome instead. Step 15 replaces that line with what the Galaxy shows.
 - **Whether Tyler on the home screen is signed in when the browser is.** No page of Apple's or of WebKit's that was read says whether an iPhone's home-screen app shares Safari's cookies, and nothing was read on it for the Galaxy's browsers. So the user guide says that the home screen can ask for the token once more. Step 15 shows it for the Galaxy, and the first check on an iPhone for Safari.
+- **Whether a host exists on AWS.** One that was created before PR C is replaced once, before the first deployment that ships the page (D20).
+- **Whether a real host serves the page.** The checks of PR C run Caddy under the name `localhost`, with Docker's default log driver. A host's first boot with `start-proxy-on-host.sh`, the public certificate under `Caddyfile.server`, and the reload's output in CloudWatch are seen only on AWS, when the server is switched on.
 
 ## Not part of this work
 
@@ -736,3 +829,386 @@ The fix for P1 was pushed, and CI's three jobs passed on it. The automated revie
   - **C2** was [#134](https://github.com/phanmi/tyler_agent/issues/134) already.
 - **What went wrong:** the fix for the first P1 named two screens for what a message can save, from memory. The list of operations has three writes. A list of what the chat can change is to be taken from that list.
 - **Checks:** every relative link in the 42 markdown files was followed, and none is broken. No code changed. Nothing was tried on a phone.
+
+### 2026-12-03 Step 15: the check on the Galaxy
+
+PR #135 was merged on 2026-12-03, after a third automated review that found nothing. The maintainer then made the check of step 15.
+
+- **The steps the maintainer was given:**
+  - In Chrome and in Samsung Internet: open the address and sign in, with a wrong token first. Look at the four screens upright. Tap the message field and see that the keyboard does not cover it. Record a food and delete it. Add Tyler to the home screen and open it from there. Sign out.
+  - Once: lock the phone while Tyler answers. Cut the connection while Tyler answers. Start the server with another token.
+  - Part 1 of the PC check.
+- **The maintainer reported:** "all looks good", and said to mark step 15 as a success.
+- **Step 15 is taken for done on the Galaxy.** This is read as D14 applied to step 15: the check is made on the Galaxy alone. The reading is the agent's.
+- **Not given:**
+  - The versions of the phone's system and of its two browsers, and the page width that the Galaxy reports.
+  - What the two browsers call the entries that add Tyler to the home screen, and the name in the install dialog.
+  - Whether Samsung Internet opened Tyler from the home screen without the address bar.
+  - Whether Tyler on the home screen asked for the token again.
+  - What the phone showed after it was locked while Tyler answered.
+  - Whether "all looks good" includes part 1 of the PC check, and the Windows version used for it.
+- **So the user guide keeps its guesses** in these places. [Not known yet](#not-known-yet) keeps the entries.
+- **Still open in #123:** the check on an iPhone, and the size of the smallest supported iPhone. Both need an iPhone, or a decision.
+- **Seen on the development machine during the set-up,** not reported by the maintainer:
+  - The machine's connection was a wired one, and Windows had it as public. The connection's name was not `Wi-Fi`, so a command with that name failed. The [phone guide](../guides/PHONE_DEVELOPMENT.md) now has the command that makes a connection private, with the name taken from Windows.
+  - The address was the machine's IP address, as in step 9.
+
+### 2026-12-03 Step 16: the design for PR C
+
+The maintainer said to go to the next step. That is read as step 16, the next step of the plan. The reading is the agent's.
+
+- **The design is under [PR C](#pr-c),** written from the Terraform files, the bootstrap script, the deploy workflow and its two scripts, the `Dockerfile` and the `caddy/` folder.
+- **It waits for approval.** It has three questions, which are under [Q2 to Q4](#q2-to-q4-decided-as-d19-to-d21) since they were decided: how the page reaches the host (Q2), who starts Caddy (Q3), and the address that a phone opens (Q4). Each has a proposal.
+- **Not tried:** nothing of the design was run.
+- **Read for it:** Caddy's pages on its API and on its command line. A configuration that fails to load leaves the old one running, and `caddy reload` does what the API's load does. The pages do not say what the command reports when the load fails. The deploy script relies on that, so step 17 tries it.
+- **Not known to the agent:** whether a host exists today. Q3 says what the proposal means for one.
+
+### 2026-12-05 Steps 17 and 18: the server serves the page
+
+The maintainer approved the design on 2026-12-05, in the words "approve the design, all as proposed" (D18 to D21). Steps 17 and 18 were then done together, because they change the same files.
+
+- **The image** (`Dockerfile`, `.dockerignore`):
+  - A new stage builds the frontend with Node 22, the release that CI builds it with.
+  - The image has the web folder, `/app/web`: `frontend` with the built files, and `caddy` with the repository's `caddy/` folder.
+  - It sets `SERVER_FORWARD_HEADERS_STRATEGY=native`, the setting of D13.
+- **Caddy's configuration** is `caddy/Caddyfile.server`. It imports the two shared files, and takes the server's name, the folder of the built files and the backend's address from the three variables that `Caddyfile.development` has. It has no certificate authority of its own.
+- **Starting Caddy** is a new script, `deploy/start-proxy-on-host.sh`. It mounts `/opt/tyler`, sets the three variables, and writes the configuration that answers 503 until the first deployment.
+- **The host** (`bootstrap.sh.tftpl`, `host.tf`): the first boot runs that script, with the options that Caddy had before: the two ports, the log driver, and the data volume for the certificate.
+- **The deployment** (`deploy/deploy-on-host.sh`) does the five steps of the design, and rolls back as the design says. It also:
+  - refuses a host that has no web folder, before it changes anything;
+  - stops before the old backend is stopped when the image has no web folder;
+  - sends what `caddy reload` prints to Caddy's own output, and so to CloudWatch, because the script's output is public.
+- **The workflow** is named "Deploy". Its steps are unchanged.
+- **The checks** are in the two scripts that the design names. Both start Caddy through `start-proxy-on-host.sh`, and share a few lines in `deploy/proxy-test-support.sh`. They take Caddy's version from `host.tf`.
+- **The docs:**
+  - The [deployment guide](../deployment/CLOUD_DEPLOYMENT.md) has what the image holds, how the page is served, the steps of a deployment, and what the two scripts check.
+  - The [AWS setup](../../infra/aws/README.md) says when a host has to be replaced, and how to read and to replace the token.
+  - The [developer guide](../guides/DEVELOPMENT.md) names `Caddyfile.server`, and says which starts of the backend get D13's setting.
+  - The [user guide](../guides/PHONE.md) names a server on AWS beside the development machine.
+
+**Where the code differs from the design:**
+
+- **Starting Caddy is a script of its own,** and not lines in the bootstrap script. Terraform puts the script's text into the bootstrap script, so `host.tf` passes one more value than before, where the design said the same values.
+  - The reason: the bootstrap script runs once, on a host's first boot, so a mistake in it shows only on AWS, and mending it means replacing the host again. As a file of its own, the two test scripts run the same lines in CI.
+- **The deployment test checks more than the design names:** a host without a web folder, a second deployment that replaces the page, and a rollback when Caddy does not load the configuration. The last is the trial that the design left to step 17.
+- **`site.caddy` got a comment,** that no timeout is set for the backend's answer. It was in the bootstrap script, beside the configuration that is now this file.
+- **Two descriptions in Terraform** now name the page, those of `api_url` and `api_subdomain`. No resource changes.
+
+**Tried on the development machine,** with Caddy 2.11.9 for Windows, which is the host's version, and a scratch data folder:
+
+- **What `caddy reload` reports.** It ends with an error when the configuration has a mistake in it, and when the configuration is well formed and cannot be started. In both cases the old configuration answered afterwards.
+  - In the second case the cause was a port that another program held. The one request sent right after the failed load got no answer, and the next ones did. Caddy's documentation says "without downtime".
+- **`Caddyfile.server`,** over plain HTTP on a scratch port:
+  - The placeholder answered 503 with "Tyler is not deployed yet".
+  - After the web folder was replaced and Caddy loaded the configuration, the page came with the three security headers and `Cache-Control: no-cache`, and the manifest with its type.
+  - With no backend there, a request to `/api` that carried a token got 502. Caddy's log had the request, and not the token.
+  - Without the import of `logging.caddy`, the log had the token. So the smoke test's check of the log can fail.
+- **`caddy validate`** accepts `Caddyfile.server`, and `caddy fmt --diff` changes nothing in it. Validating with the name `localhost` made a certificate authority in the scratch data folder. No Windows trust store had it afterwards. The developer guide now says so.
+- **The bootstrap script** was rendered with Terraform in a scratch folder, with made-up values. `bash -n` accepts the result. With a stand-in for `docker`, it ran the `docker run` line that is wanted.
+- **`terraform validate`** accepts a scratch copy of the Terraform files, and rejects it when `host.tf` does not pass the script's text. `terraform fmt -check` passes.
+- **`deploy-on-host.sh`** was run with stand-ins for `docker`, `aws`, `curl`, `flock` and `mountpoint`. This shows the script's own flow, and nothing about Docker or Caddy. In eight cases it did what the design says:
+  - a host without a web folder, and an image without one;
+  - a first deployment over the placeholder, and a second one;
+  - a backend that does not become healthy, with and without a previous image;
+  - a Caddy configuration that does not load;
+  - folders left behind by a deployment that was cut off.
+- **The frontend was built** from a clean copy of only the files that the Docker build gets, with npm 10. It gave the same file names as the build in the working copy.
+- **`npm run check` passed,** which is part 3 of the PC check: 146 UI tests, 52 start-up tests, 3 version tests and the build.
+
+**Not run:**
+
+- **The image was not built, and neither test script was run.** The development machine has no Docker. CI's "Backend container smoke" job runs both on a PR.
+- **Nothing was run on AWS.** `terraform plan` was not run: the Terraform folder of this working copy is not initialised.
+- **Reading and replacing the token** as the AWS setup now says. The two commands are taken from what the deployment script does on every deployment.
+- **Whether the new checks fail without what they check** was shown for the log filter only, and with Caddy alone. It was not shown for signing in without D13's setting, nor for a rollback that leaves the new page in place.
+- **Parts 1 and 2 of the PC check.** This PR changes nothing that the desktop app runs.
+
+**A possible change, not made.** The deployment could have Caddy load the new configuration before it stops the old backend. A configuration that does not load would then cost no moment without the backend. The design has the other order, and it was approved, so the code follows it. The suggestion is the agent's.
+
+### 2026-12-06 Before PR C: the review, and the PR is opened
+
+The maintainer asked for the work to be committed and pushed, and for a PR.
+
+- **Two commits** went to the branch: the PowerShell line of the phone guide, and steps 17 and 18 with this record.
+- **`/code-review` ran on the branch** and made eight findings. Each was checked against the code, and each can happen as described. The maintainer decides each, so none is fixed, and each is a comment on the PR with its options:
+  1. **A deployment that is cut off between the two moves of the web folder leaves the host without one.** The next deployment then refuses the host and says to create it again, where moving the previous folder back would mend it. The time between the two moves is very short. A rollback has the same gap, and a longer one, between removing the new folder and moving the previous one back.
+  2. **When the deployment test fails, it does not print Caddy's log.** The line that should print it sends the log's stream to nowhere. So a reload that fails in CI cannot be explained from CI's output.
+  3. **A host whose Caddy container is not running gets its backend stopped,** and the deployment then says that Caddy did not load the configuration. The script does not look for the container before it stops the backend. This happens, for example, when the first boot could not pull Caddy's image: the placeholder is written before the container is started.
+  4. **A Caddy configuration that does not load costs a moment without the backend.** This is the order of the approved design, and the record of steps 17 and 18 has it as a possible change. The review adds a third way: check the new configuration before the backend is stopped.
+  5. **Every deployment leaves an unused Docker volume on the host.** The image declares `/data` as a volume, so the container that the web folder is copied out of gets one, and removing the container keeps it. The smoke test does the same.
+  6. **The test that a deployment refuses a host without a web folder passes without the refusal.** Without it the deployment fails a little later, for another reason, and the test asks only whether it failed.
+  7. **The new checks were not shown to fail without what they check.** The record of steps 17 and 18 says so. `CLAUDE.md` asks for it, and it needs Docker.
+  8. **The smoke test copies the web folder out of the image with its own three lines,** which repeat the deployment script's. The deployment script is sent to the host as one file, so it cannot share a helper.
+
+### 2026-12-06 PR C: the findings are decided, and the other review
+
+PR C is [#138](https://github.com/phanmi/tyler_agent/pull/138).
+
+- **The PC check, part 2.** On the PR as it was opened, CI's "Windows packaged smoke" job passed. "Build and test" and "Backend container smoke" passed too. That was the first run of the image build and of the two test scripts, and the job's log has the two refusals, two deployments and both rollbacks.
+- **The maintainer decided the eight findings,** with "A" under findings 1 to 3 on the PR, and then for all in the words "fix the comment as all as proposed". For the other review they said to read its comments "and fix them if valid".
+
+| | Finding | Decision | What was done |
+|---|---|---|---|
+| 1 | A deployment that is cut off between the two moves leaves the host without a web folder. | A | A deployment starts with `recover_web_folder`: when the web folder is missing and the previous one is there, it puts that one back. `restore_previous_web` now moves the failed folder away and removes it last, so a stop on its way leaves the same state. |
+| 2 | The deployment test does not print Caddy's log. | A | `print_container_log` is in `proxy-test-support.sh`, and both test scripts use it. |
+| 3 | A host whose Caddy is not running gets its backend stopped. | A | `require_running_proxy` refuses such a host before anything is pulled or changed. |
+| 4 | A configuration that does not load costs a moment without the backend. | C (D22) | Caddy loads the new configuration while the old backend still runs. When it does not load, `keep_previous_version` puts the web folder back and ends the script, and the backend is not touched. |
+| 5 | Every deployment leaves an unused Docker volume. | A | `docker rm --volumes`, in the deployment script and in the smoke test. The clean-up of the two test scripts does the same. |
+| 6 | The test of a refusal passes without the refusal. | A | `check_refuses_to_deploy` looks for the reason in what the deployment printed, for each refusal. |
+| 7 | The new checks were not shown to fail. | A | Shown in CI on a throwaway branch. See below. |
+| 8 | The smoke test repeats the deployment script's copy. | A: won't fix | The deployment script is sent to the host as one file, so it cannot share a helper. |
+
+- **The other review** was an automated one, of the PR as it was opened. Four of its five findings are findings 1, 2, 5 and 6 above. It asked for two things more in them, and both were done: a test for a deployment that was cut off, and a check that the deployments leave no volume behind. Its fifth finding is new:
+  - **A rollback that says more than it did.** When Caddy did not load the previous configuration again, the script printed a line about it, went on, and ended with "the previous version was restored".
+  - **Checked against the code:** it holds. How it can happen, as the agent sees it: Caddy stops between the two loads, which a small host short of memory can do to it while the new backend starts, or the previous `Caddyfile.server` was changed on the host.
+  - **Fixed:** `restore_previous_web` fails when the load fails, and `roll_back` then says that the rollback is not complete, whether or not the previous image came back.
+  - **Not done, and why:** the review also asked that a rollback checks the page and `/api` through Caddy before it says "restored". A load that succeeded is Caddy's own word that it runs the configuration, and a deployment does not change the network between Caddy and the backend. The script would also need the host's public name, which it does not have. A deployment that succeeds has no such check either. This is the agent's judgement, made because the maintainer asked for the valid findings to be fixed.
+- **The deployment test has five new checks:**
+  - a Caddy that is stopped is refused, and the backend that ran before still runs;
+  - an image whose configuration does not load leaves the backend's container the same one;
+  - a deployment after one that was cut off rolls back to the previous page;
+  - a rollback over a damaged previous configuration says that it is not complete;
+  - the deployments leave no Docker volume that nothing uses.
+- **Tried on the development machine:** `bash -n` on every script in `deploy/`. The deployment script ran with stand-ins for `docker`, `aws`, `curl`, `flock` and `mountpoint` in fifteen cases: the eight of the first record, and seven for the changes above. This shows the script's own flow, and nothing about Docker or Caddy.
+- **CI on the fixes:** "Build and test" and "Backend container smoke" passed. The job's log has one line for each new case: the stopped Caddy refused, the configuration that did not load with the backend not touched, the previous web folder put back after a cut-off, and the rollback that is not complete.
+- **Shown to fail** (finding 7). A throwaway branch, the PR's branch with one commit on top, had a CI job for each thing to break. A job broke one thing, built the image, ran the two scripts, and passed only when the scripts' last failure had the expected words. Its draft PR was [#139](https://github.com/phanmi/tyler_agent/pull/139), which is closed, and the branch is deleted. Each job's log was read:
+
+| What was broken | The check that failed, as the scripts printed it |
+|---|---|
+| Nothing | None: both scripts passed. |
+| The image without `SERVER_FORWARD_HEADERS_STRATEGY` | `signing in through Caddy returned HTTP 403` |
+| `Caddyfile.server` without the import of `logging.caddy` | `Caddy's log holds the access token` |
+| `site.caddy` without the `Content-Security-Policy` header | `Caddy served the page without a Content-Security-Policy header` |
+| `restore_previous_web` does nothing | `Caddy serves another image's page: HTTP 404 for the marker file, and not 200` |
+| No `require_data_volume` | `a deployment to a host without the data volume mounted did not say: /var/lib/tyler is not mounted` |
+| No `require_web_folder` | `a deployment to a host without a web folder did not say: /opt/tyler/web is missing` |
+| No `require_running_proxy` | `a deployment to a host without a running Caddy did not say: the caddy container is not running` |
+| No `recover_web_folder` | `Caddy answered HTTP 404 for the page`, after the deployment refused the host |
+| The old order: the backend is stopped before Caddy loads | `the backend was started again for a Caddy configuration that does not load` |
+| A rollback does not say that Caddy's previous configuration did not load | `a deployment whose rollback cannot load Caddy's previous configuration did not say: the rollback is not complete` |
+| `docker rm` without `--volumes` | `the deployments left Docker volumes behind that nothing uses` |
+
+- **Two things that these runs showed besides:**
+  - A deployment test that fails prints Caddy's log, with the reason of the load that failed. That is the fix of finding 2 at work.
+  - What `caddy reload` prints inside the container does reach Caddy's own log. That could not be tried without Docker.
+- **Not shown to fail:** the two checks that were there before this work and that it only moved, and the check that `/api` through Caddy needs the token. Taking the token check out of the backend would break the checks before it too.
+- **Still not run:** anything on AWS, and part 1 of the PC check.
+
+### 2026-12-06 PR C: the review of the fixed head
+
+The automated review looked at PR C again, after the fixes and after the record of them. It had two findings. The first was posted about ten minutes before the record above was pushed, and the agent did not read the PR's comments again before the push. So the record above ends as if the review were finished, which is the second finding.
+
+- **Finding 1: a deployment that is cut off after Caddy loaded the new page is not mended.** Since D22, Caddy loads the new page while the old backend still runs. A deployment that is stopped after that, and before it ends, leaves the new web folder in place and the previous one beside it. `recover_web_folder` did nothing then, because it looked only for a missing web folder.
+  - **Checked against the code:** it holds.
+  - **How it can happen:** the host starts again, or the script is killed, between the load and the end of the deployment. That is up to about three and a half minutes: the 30 seconds that a container gets to stop, and the 3 minutes that a new one gets to answer.
+  - **What went wrong then:** the next deployment removed the previous web folder, which held the last page known to work, and took what the stopped deployment had left as its rollback target. If it failed too, it restored a page and an image that never ran together, or a version that never became healthy, and said "the previous version was restored".
+  - **What is not new:** a deployment that is stopped between stopping the old container and starting the new one leaves the host without a backend until the next deployment. The script on `main` has the same gap.
+  - **The options:** A, mend it at the start of the next deployment. B, also undo it at once with a trap in the script, which covers only a script that is ended politely. C, won't fix in this PR, with a line in the guide and a follow-up issue. The agent proposed A.
+  - **Decided:** A, in the words "A, fix it, commit and push, reply to the comments" (D23).
+- **Finding 2: the record leaves finding 1 out.** It holds, for the reason above. This entry is the fix.
+- **What was done for finding 1:**
+  - **A web folder names its image.** A deployment writes the image's name into the web folder that it copies out of the image.
+  - **`recover_cut_off_deployment` replaces `recover_web_folder`.** A previous web folder at the start means that the last deployment did not end. The script puts that folder back in place of whatever is there, and has Caddy load it. It does so after it has checked the host, so a host that it refuses is still not changed.
+  - **A rollback goes to the image that the previous web folder names.** It went to the image of the container on the host. After a deployment that was cut off, that container can be the stopped deployment's, or missing.
+  - **`stop_backend` does nothing on a host without a backend container.** The script no longer asks the container for its image.
+- **What stays as it is:** between a deployment that was cut off and the next one, the host is as it was left. It can serve the new page beside the old backend, or have no backend. Nothing on the host acts by itself. The workflow fails when the host does not report a success, and the deployment guide says to run the deployment again.
+- **#123's criterion** is "A deploy ships the frontend and the backend together, and a rollback restores both." The review counts it as not met because of finding 1. As the agent reads it, the criterion holds for a deployment that runs to its end, and with this fix also for the rollback of a deployment that follows one that was cut off. The time in between is in the point above, and D27 later made it the designed behaviour. The tick of the criterion in #123 is the maintainer's.
+- **The deployment test has one new check, which runs at two points.** It kills a deployment: the test's stand-in for `docker` kills the script when it comes to a named Docker command. Then it deploys an image that cannot start, and looks for the page and the image from before the deployment that was killed.
+  - **Killed at `docker stop`:** Caddy serves the new page, and the old backend still runs.
+  - **Killed at `docker run`:** the old backend is gone, and the new one has not started.
+- **Tried on the development machine:** `bash -n` on the two scripts. The deployment script ran with the stand-ins of the earlier records in thirteen cases, and the stand-in for `docker` killed the script as the test's does. This shows the script's own flow, and nothing about Docker or Caddy. The cases:
+  - a deployment killed at `docker stop` and at `docker run`, each followed by an image that cannot start, and the second also by one that can;
+  - a container of the killed deployment left on the host, where the rollback still went to the image from before;
+  - a new host whose first deployment was killed, with and without a container left;
+  - a deployment stopped between the two moves of the web folder;
+  - a previous configuration that Caddy does not load again, and a Caddy that is not running, where nothing was changed;
+  - a host without a web folder, a first deployment that fails, a configuration that does not load, and the order of the calls in a deployment that works.
+- **Shown to fail,** as for finding 7 above. A throwaway branch, the PR's branch with this fix and one commit on top, had a CI job for each thing to break. Its draft PR was [#140](https://github.com/phanmi/tyler_agent/pull/140), which is closed, and the branch is deleted. The job that broke nothing was the first run of the fix with Docker and Caddy. Each job's log was read:
+
+| What was broken | The check that failed, as the scripts printed it |
+|---|---|
+| Nothing | None: both scripts passed. The log has the two kills. After each, the next deployment printed "The last deployment was cut off, so the web folder from before it was put back." and rolled back to the image from before. |
+| As before the fix: the page of the deployment that was cut off stays, and the previous web folder is thrown away | At the kill at `docker stop`: `expected` the image from before `to be running, found` the image of the deployment that was killed |
+| As before the fix: a rollback goes to the image of the container on the host | At the kill at `docker run`: `the new image did not become healthy and there is no previous image`. The kill at `docker stop` passed, because the old container still runs there. |
+
+- **Still not run:** anything on AWS, and part 1 of the PC check.
+
+### 2026-12-06 PR C: a cut-off deployment is rolled back completely
+
+The automated review looked at the head with D23's fix and had two findings. Both are about what that fix left open.
+
+- **Finding 1: the check of Caddy runs before the recovery.** The review says that after a reboot between the two moves of the web folder, Caddy cannot start without the folder, so the script refuses the host before it puts the previous folder back.
+  - **Checked against the code and Docker's source:** the effect holds, and the way to it is another one. The host's Caddy runs with `--restart unless-stopped`. Docker reports a container that it keeps starting again as running, so `require_running_proxy` passes.
+  - **What did go wrong:** the recovery put the folder back and asked Caddy to reload while Caddy was between two starts. The deployment stopped and said that Caddy did not load the previous configuration, which was not the reason. The next deployment worked, because Docker starts Caddy within a minute once the folder is back.
+  - **The agent made this worse with D23's fix.** Before it, the folder went back first, and Caddy had the time of the image pull to come up.
+  - **The test did not cover it.** Its Caddy had no restart policy, and was never started again without a web folder.
+- **Finding 2: the recovery restores only the page.** The review says that a deployment that fails at the pull, the copy or the token, after the recovery, leaves the old page with whatever backend the cut-off deployment left.
+  - **Checked against the code:** it holds.
+  - **Cut off with no backend:** the host ends with the old page and no backend.
+  - **Cut off after the new backend started:** the host was on one version, the new one. The recovery put the old page back, so a pull that failed left it mixed. That is worse than the review says.
+  - **A new configuration that does not load** has the same gap. The script says "the backend was not touched", which is true and not enough there.
+- **The options:** A, roll the cut-off deployment back completely at the start: the page, Caddy and the backend. B, only the order: the folder before the check of Caddy, and the pull, the copy and the token before the recovery. C, won't fix in this PR. The agent proposed A.
+- **Decided:** A for both, in the words "A, fix it, commit and push, reply to the comments" (D24).
+- **What was done:**
+  - **The page comes first.** `recover_cut_off_deployment` puts the previous web folder back and has Caddy load it.
+  - **A Caddy that is not up is started again.** When Caddy does not take the configuration, `start_proxy_again` looks whether it is up. If not, it restarts the container, which skips Docker's wait, and then waits up to 30 seconds for Caddy to take the configuration. A Caddy that is up is not restarted: one that refuses the configuration would not come back.
+  - **The backend goes back to the image that the web folder names.** If the host still runs that image, nothing happens. Otherwise the script stops what is there, starts that image and waits for it. A new host has no such image, and ends with no backend.
+  - **The token is read before the recovery,** because the recovery may start a backend.
+  - **What does not come back is printed, and the deployment goes on.** A host whose previous version does not come back is mended only by a new deployment, so stopping there would help nobody.
+  - **The check of Caddy stays before the recovery.** A Caddy that Docker keeps starting again passes it, and a Caddy that was stopped is still refused with nothing changed.
+  - **The host gets 20 minutes for the script, and no longer 15,** in `send-deploy-to-host.sh`. The recovery can start a backend and wait for it.
+- **What stays as it is:** between a deployment that was cut off and the next one, the host is as it was left. Something that runs when the host starts could change that, and would be a design of its own. The agent offered a follow-up issue for it. The maintainer later decided that the rerun is the designed behaviour, and that no issue is opened (D27).
+- **The deployment test:**
+  - **Its Caddy has the host's restart policy,** `--restart unless-stopped`. The smoke test's Caddy has it too, because both start it with the same function.
+  - **The check for a stop between the two moves now restarts Caddy,** as a reboot does. It waits until Docker has started Caddy eight times, so that the next start is 25 seconds away, as it is when a deployment comes minutes after a reboot.
+  - **The deployment that is killed at `docker run` is followed by an image that cannot be pulled.** That deployment starts no backend, so only its recovery can have brought the old one back.
+  - **`check_backend_runs` says so when there is no backend container.**
+- **Tried on the development machine:** `bash -n` on the scripts in `deploy/`. The deployment script ran with the stand-ins in fourteen cases. This shows the script's own flow, and nothing about Docker or Caddy. The cases:
+  - a reboot between the two moves, with a Caddy that is not up;
+  - a deployment killed at `docker run`, followed by an image that cannot be pulled, with no backend left and with the killed deployment's backend left;
+  - a deployment killed at `docker stop`, followed by an image that cannot be pulled, where no backend was started;
+  - a new host whose first deployment was killed with its backend left;
+  - an image from before that does not become healthy in the recovery, and a Caddy that is up and does not load the previous configuration, where the deployment went on in both;
+  - a Caddy that is stopped, where nothing was changed;
+  - the six cases of the earlier records that this change touches.
+- **Shown to fail,** as before. The draft PR of the throwaway branch was [#141](https://github.com/phanmi/tyler_agent/pull/141), which is closed, and the branch is deleted. Each job's log was read:
+
+| What was broken | The check that failed, as the scripts printed it |
+|---|---|
+| Nothing | None: both scripts passed. |
+| A Caddy that is not up is not started again | At the reboot between the two moves: `Caddy answered HTTP 000 for the page`. Before it, the deployment said that Caddy loaded neither the new configuration nor the previous one. |
+| The recovery puts only the page back | At the kill at `docker run`, after the pull failed: `expected` the image from before `to be running, found no backend container` |
+| As before D23: the page of the deployment that was cut off stays | At the kill at `docker stop`: `expected` the image from before `to be running, found` the image of the deployment that was killed |
+
+- **What the job that broke nothing showed,** which was the first run of this fix with Docker and Caddy:
+  - **A Caddy that Docker keeps starting again passes the check of the host.** That was read in Docker's source before, and not run. The first reload then got `Container ... is restarting, wait until the container is running` from Docker.
+  - **The recovery started Caddy again, and Caddy took the configuration.** The page was served after the deployment's rollback.
+  - **After the kill at `docker run`, the recovery started the image from before.** The pull then failed with `not found`, and that image ran.
+- **No longer shown:** the job of #140 that sent a rollback to the image of the container on the host. After a complete recovery that container is the image that the web folder names, so the two no longer differ in any state that the test reaches.
+- **Still not run:** anything on AWS, and part 1 of the PC check.
+
+### 2026-12-06 PR C: the sign of a cut-off deployment stays until the backend is back
+
+The automated review looked at the head with D24's fix and had two findings. Its review of the throwaway PR for this round's fix then had a third, which is open.
+
+- **Finding 1: the recovery removes its own sign too early.** The recovery put the page back first. That moves the previous web folder, which is the only sign that a deployment was cut off, before the backend is back.
+  - **Checked against the code:** it holds, and it takes three failures in a row.
+    1. A deployment is cut off.
+    2. The next one is cut off in its recovery, after the page step and before the backend step has ended.
+    3. The one after that fails before it replaces the backend, for example at the pull.
+  - **The host then has** the old page with no backend, or with the backend of the first deployment that was cut off.
+- **Finding 2: the record of D24 leaves finding 1 out.** It holds.
+  - **How it happened:** the review posted finding 1 on the throwaway PR #141, ten seconds before the agent closed that PR. The agent read #138's comments again before it pushed the record, and not #141's.
+  - **From this round on,** the agent waits for the review of a throwaway PR and reads it before it closes the PR and before it pushes.
+- **The options for finding 1:** A, the recovery brings the backend back first and the page last, so the previous web folder stays until the backend step has ended. B, won't fix, and the guide says that a recovery that is cut off is not done again. The agent proposed A.
+- **Decided:** A, in the words "A, fix it, commit and push, reply to the comments" (D25). Finding 2 is fixed by this entry.
+- **What was done:**
+  - **`recover_cut_off_deployment` restores the backend first.** It takes the image's name from the previous web folder where it lies, and no longer from the web folder after the move.
+  - **The backend step is a function of its own,** `restore_previous_backend`.
+  - **The page comes last,** with the restart of a Caddy that is not up, as in D24.
+- **What this costs:** after a reboot without a web folder, the page comes back after the backend and no longer before it. That is up to three minutes later when the image from before does not become healthy.
+- **The deployment test:** one check replaces the check that killed a deployment at `docker run` once.
+  - **It kills a deployment at `docker run`,** when the old backend is gone.
+  - **It kills the next one at the same command.** There the recovery starts the old image again.
+  - **The third cannot be pulled.** It starts no backend itself, so only its recovery can have brought the old one back.
+- **Tried on the development machine:** `bash -n` on the two scripts. The deployment script ran with the stand-ins in ten cases: the new one, and nine of the earlier records that the new order touches. This shows the script's own flow, and nothing about Docker or Caddy.
+- **Shown to fail,** as before. The draft PR of the throwaway branch was [#142](https://github.com/phanmi/tyler_agent/pull/142), which is closed, and the branch is deleted. Each job's log was read:
+
+| What was broken | The check that failed, as the scripts printed it |
+|---|---|
+| Nothing | None: both scripts passed. The third deployment printed that the last one was cut off, and restored the image from before. |
+| As before the fix: the page goes back first, and the backend after it | At the recovery that was cut off: `expected` the image from before `to be running, found no backend container`. The third deployment did not print that the last one was cut off. |
+| The recovery puts only the page back | At the same check, with the same words. |
+
+- **Finding 3, open: a container that already runs is not asked whether it answers.** The review of #142 raised it on this round's fix. The maintainer has not decided it, and nothing was changed for it.
+  - **What the review says:** the recovery leaves the backend alone when Docker reports a running container of the image from before. If a recovery was cut off after it started that container and before the container answered, the next recovery skips the wait, and moves the previous web folder.
+  - **Checked against the code:** it holds, and it takes four things together.
+    1. A deployment is cut off after the old backend is gone.
+    2. The next one is cut off between the start of the old image and the end of the wait for it.
+    3. That container does not come to answer. It is the image that the last complete deployment ended with, so this needs a reason of its own, such as data that the newer image changed.
+    4. The one after that fails before it replaces the backend.
+  - **What the wait would change:** what the deployment prints. D24 has the deployment go on when the image from before does not become healthy, so the page goes back in both cases, and the host ends the same.
+  - **The same holds for a backend that Docker keeps starting again.** Docker reports it as running, as it does for Caddy.
+  - **The options:** A, the recovery waits for a container that already runs, as it does for one it started, and starts the image again when it does not answer. The test gets a cut-off after the container has started. B, won't fix, with the four conditions as the reason. The agent proposes A, because it is one more request for a healthy backend, and the output is then true in every case.
+- **#123's criterion** is "A deploy ships the frontend and the backend together, and a rollback restores both." The review counts it as not met. As the agent reads the state after this round:
+  - **A deployment that runs to its end** ships both, and its rollback restores both.
+  - **A deployment that follows one that was cut off** first restores both, also when the one before it was cut off in that recovery.
+  - **Open at that time:** finding 3, which D26 closed.
+  - **The time between a cut-off and the next deployment** is mended by the next deployment. D27 later made that the designed behaviour, and no issue is opened for it.
+  - **The tick of the criterion in #123 is the maintainer's.**
+- **Still not run:** anything on AWS, and part 1 of the PC check.
+
+### 2026-12-06 PR C: the recovery waits for a backend that already runs
+
+The automated review of the head with D25's fix raised finding 3 of the entry before this one on #138 too. Its review of the throwaway PR for this round's fix then had a finding on the new check, which is open.
+
+- **Decided:** A for finding 3, in the words "A, fix it, commit and push, reply to the comments" (D26).
+- **What was done:**
+  - **`restore_previous_backend` waits for a container of the image from before that runs.** It is the wait that a started image gets, of up to three minutes.
+  - **A backend that does not answer in that time is replaced.** So is one that Docker has started again. The script stops it and starts the image again, as it does when the host runs another image or none.
+  - **A backend that ran all along answers the first request,** so for it this is one request more.
+- **What this costs:** the longest recovery takes three and a half minutes more, for the wait and the stop of a backend that never answers. The waits and stops of the longest deployment then add up to about 14 minutes. The 20 minutes that the host gets for the script are kept.
+- **The deployment test:**
+  - **A deployment can be killed after a Docker command has ended,** and no longer only before the command runs. `cut_off_deployment` takes `before` or `after`.
+  - **The check for a recovery that was cut off runs both ways.** The kill before `docker run` leaves no backend, as in D25. The kill after it leaves the old image starting.
+  - **The third deployment cannot be pulled, and the check asks the backend once when it has ended.** So after the kill that follows `docker run`, the backend answers only if that deployment waited for it.
+- **Not tested:** a backend that runs and never answers, and one that Docker keeps starting again. The first would add three minutes of waiting to the test. Both end in the steps that a missing backend takes, and the check with the kill before `docker run` covers those.
+- **Tried on the development machine:** `bash -n` on the two scripts. The deployment script ran with the stand-ins in five cases: a backend that was left starting, one that never answers, one that Docker keeps starting again, and two of the earlier records. The other earlier cases were not run again, and the test's own stand-in for docker was not tried there. The maintainer said "skip the local check, go straight to the CI run".
+- **Shown to fail,** as before. The draft PR of the throwaway branch was [#143](https://github.com/phanmi/tyler_agent/pull/143), which is closed, and the branch is deleted. Each job's log was read:
+
+| What was broken | The check that failed, as the scripts printed it |
+|---|---|
+| Nothing | None: both scripts passed. |
+| As before the fix: a running container of the image from before is taken as restored | At the recovery that was cut off after `docker run`: `the backend answered HTTP 000` |
+| As before D25: the page goes back first, and the backend after it | At the recovery that was cut off before `docker run`: `expected` the image from before `to be running, found no backend container` |
+
+- **What the job that broke nothing showed** for the kill after `docker run`: the second deployment printed `Restoring` with the image from before, and was killed. The third printed that the last one was cut off, and no `Restoring`. So it waited for the container that ran. It failed at the pull, and the backend answered when it ended.
+- **Finding 4, open: the new check depends on how long the backend takes to start.** The review of #143 raised it. The maintainer has not decided it, and nothing was changed for it.
+  - **What the review says:** without the fix, the check fails only if the backend does not answer yet when the third deployment has ended. A backend that starts fast, or a pull that fails slowly, lets the check pass without the fix.
+  - **Checked against the test:** it holds for the check without the fix. With the fix the check passes whatever the times are.
+  - **How far apart the two times are** was not measured. The step's output in CI carries one timestamp for all its lines. As the agent reads the steps, the third deployment ends about a second after the kill, and the backend starts a Java process and the Python worker before it answers. In #143 the check failed without the fix, as it should.
+  - **The options:** A, the test holds the backend back. It pauses the container that the killed recovery started, and the stand-in for docker lets it go on when a deployment asks for its restart count, which only the wait does. Without the fix the backend stays paused, and the check fails every time. B, won't fix, because the check is certain with the fix, and without it the times are far apart. The agent proposes A.
+- **#123's criterion,** as the agent reads the state after this round:
+  - **A deployment that runs to its end** ships both, and its rollback restores both.
+  - **A deployment that follows one that was cut off** first restores both, and waits until the backend answers. That holds too when the one before it was cut off in that recovery.
+  - **The time between a cut-off and the next deployment** is mended by the next deployment. D27 later made that the designed behaviour, and no issue is opened for it.
+  - **The tick of the criterion in #123 is the maintainer's.**
+- **Still not run:** anything on AWS, and part 1 of the PC check.
+
+### 2026-12-06 PR C: the test holds the backend back
+
+The automated review of the head with D26's fix raised finding 4 of the entry before this one on #138 too, and named the pause as a way to do it.
+
+- **Decided:** A for finding 4, in the words "A, fix it, commit and push, reply to the comments". It changes the test only, so the plan gets no decision row for it.
+- **What was done,** in `deploy/test-deploy-on-host.sh`:
+  - **The test pauses the backend that the killed recovery started,** right after the kill. A paused container runs for Docker, and does not answer.
+  - **The stand-in for docker lets it go on when a deployment asks for the backend's restart count.** In the deployment script only the wait for a backend asks for it.
+  - **Without the wait nothing lets the backend go on.** The check then fails whatever the times are.
+  - **The check has a function of its own,** `check_waits_for_backend_left_starting`. The check for a recovery that was killed before `docker run` is as it was in D25.
+- **What stays:** the moment between Docker's start of the container and the pause. The backend starts a Java process and the Python worker before it answers, and the pause is the test's next command after the kill.
+- **Tried on the development machine:** `bash -n` on the test script, and nothing else, as the maintainer said for the round before.
+- **Shown to fail,** as before. The draft PR of the throwaway branch was [#144](https://github.com/phanmi/tyler_agent/pull/144), which is closed, and the branch is deleted. Each job's log was read:
+
+| What was broken | The check that failed, as the scripts printed it |
+|---|---|
+| Nothing | None: both scripts passed. The third deployment's wait let the paused backend go on, and it answered when that deployment ended. |
+| A running container of the image from before is taken as restored | At the recovery that left its backend starting: `the backend answered HTTP 000` |
+| As before D25: the page goes back first, and the backend after it | At the recovery that was cut off before `docker run`: `expected` the image from before `to be running, found no backend container` |
+
+- **The review of #144 found no issues.** It was read before #144 was closed.
+- **#123's criterion** is as in the entry before this one. The tick in #123 is the maintainer's.
+- **Still not run:** anything on AWS, and part 1 of the PC check.
+
+### 2026-12-06 PR C: a deployment that was cut off is finished by the next one
+
+- **The question:** in the entries before this one, the agent had offered a follow-up issue for something on the host that mends a deployment that was cut off, without waiting for the next deployment. The maintainer asked what the issue would be, and said: "my expectation is that no new issue should be raised from this PR".
+- **The options:**
+  - **A, close it in PR C.** A unit that the host's first boot installs runs the recovery when the host starts. The recovery script would have to stay on the host, where today it comes with each deployment. It could be verified only on AWS. It would cover a reboot, and not a script that was killed. It adds a structure, so it needs a design of its own.
+  - **B, the rerun is the designed behaviour,** and nothing is left to follow up.
+  - **The agent proposed B.** This is one host, and a deployment is started by hand. The workflow that fails is the sign, and the next deployment is the repair.
+- **Decided:** B (D27).
+- **What was changed:** this record only. The entries of this day that called the time in between a gap, or the follow-up issue only offered, now point to D27. The scripts are as they were. So is the deployment guide, which already says to run the deployment again and what the host does until then.
+- **No issue comes out of PR C.**
+- **The review of the head with the held backend found no issues,** and CI passed on that head.
+- **#123's criterion:** as the agent reads D27, PR C leaves nothing of "A deploy ships the frontend and the backend together, and a rollback restores both" to a later PR. The tick in #123 is the maintainer's.
+- **Still not run:** anything on AWS, and part 1 of the PC check.

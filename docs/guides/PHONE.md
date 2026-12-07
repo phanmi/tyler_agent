@@ -24,7 +24,10 @@ Tyler runs in a phone's browser and can be put on the home screen, where it open
 - **The address of a Tyler server.** It starts with `https://`.
 - **That server's access token.** It is 64 characters long: the digits 0 to 9 and the letters a to f. Whoever runs the server has it.
 
-The development machine can be that server, for phones on its own network. [Serve Tyler to a phone](PHONE_DEVELOPMENT.md) says how to start it, how to make the token, and what a phone needs before it trusts the machine's certificate.
+Two kinds of server can serve Tyler to a phone:
+
+- **A server on AWS,** for a phone on any network. It has a public name and a public certificate, so a phone needs no setup before it trusts it. [Cloud deployment](../deployment/CLOUD_DEPLOYMENT.md) says how it is deployed, and the [AWS setup](../../infra/aws/README.md) says how to find its address and read its token.
+- **The development machine,** for phones on its own network. [Serve Tyler to a phone](PHONE_DEVELOPMENT.md) says how to start it, how to make the token, and what a phone needs before it trusts the machine's certificate.
 
 **Treat the token like a password.** Tyler has no accounts. Every phone that signs in with the token sees and changes the same conversation, food records, workouts and settings.
 
@@ -47,7 +50,7 @@ The development machine can be that server, for phones on its own network. [Serv
 2. Tyler asks for the access token. Paste it into **Access token** and tap **Sign in**. The field hides what you paste.
 3. Tyler opens on the chat.
 
-**If the browser warns about the server's certificate, stop.** Do not go on past the warning, and do not paste the token. The token is only safe on a connection that the phone trusts. For the development machine, [Serve Tyler to a phone](PHONE_DEVELOPMENT.md#when-it-does-not-work) lists what to check.
+**If the browser warns about the server's certificate, stop.** Do not go on past the warning, and do not paste the token. The token is only safe on a connection that the phone trusts. For the development machine, [Serve Tyler to a phone](PHONE_DEVELOPMENT.md#when-it-does-not-work) lists what to check. A server on AWS has a public certificate, so a warning there means that something is wrong: check the address, and tell whoever runs the server.
 
 **The phone stays signed in** as long as Tyler is used on it at least once in 90 days. Every use starts the 90 days again. The browser keeps the sign-in in a cookie that the scripts of a page cannot read, and Tyler keeps nothing else on the phone.
 
@@ -172,7 +175,10 @@ The old token no longer works. Pasting it gets `This is not the server's access 
 
 **A message that you sent just before the token screen appeared** can be missing from the conversation afterwards. The server refuses a message that comes with the old token, and does nothing with it. A message that Tyler was still working on when the server was started with the new token is another matter: it can have saved something first. So before you write such a message again, look at what it was to save, as [after a lost connection](#when-the-connection-is-lost-during-a-chat).
 
-**If you run the server:** on the development machine, make a new token and start with it. [Serve Tyler to a phone](PHONE_DEVELOPMENT.md#make-the-access-token-once) has the command.
+**If you run the server:**
+
+- **On AWS,** write a new token and deploy again. The [AWS setup](../../infra/aws/README.md#replace-the-access-token) has the command.
+- **On the development machine,** make a new token and start with it. [Serve Tyler to a phone](PHONE_DEVELOPMENT.md#make-the-access-token-once) has the command.
 
 ## When Tyler asks for the token again
 

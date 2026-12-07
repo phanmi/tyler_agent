@@ -4,7 +4,7 @@ variable "domain_name" {
 }
 
 variable "api_subdomain" {
-  description = "Subdomain the backend is served from."
+  description = "Subdomain the page and the backend are served from."
   type        = string
   default     = "api"
 }

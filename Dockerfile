@@ -1,4 +1,5 @@
-# Backend image: the Spring Boot JAR plus the PyInstaller worker that Java supervises.
+# The server's image: the Spring Boot JAR, the PyInstaller worker that Java supervises, and the
+# web folder that Caddy serves on the host.
 # Build from the repository root. See docs/deployment/CLOUD_DEPLOYMENT.md.
 
 FROM maven:3.10-eclipse-temurin-26-noble AS backend-build
@@ -27,9 +28,25 @@ WORKDIR /src/agent-python
 RUN uv sync --locked --group dev \
     && uv run --locked pyinstaller --noconfirm --distpath dist --workpath build worker.spec
 
+# The Node release of the CI "Build and test" job, which builds the same page.
+FROM node:22-bookworm-slim AS frontend-build
+WORKDIR /src
+# The build takes the release version from .mvn.
+COPY .mvn .mvn
+WORKDIR /src/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend .
+RUN npm run build
+
 FROM eclipse-temurin:26-jre-noble
+# The backend runs behind Caddy, which speaks plain HTTP to it. With the forwarded-headers
+# setting it takes the page's scheme, host and port from the headers that Caddy sends, and so
+# knows the page's sign-in and writes as its own. Tomcat believes these headers only from a
+# private or loopback address, so publish the port to the proxy alone.
 ENV SERVER_ADDRESS=0.0.0.0 \
     SERVER_PORT=8080 \
+    SERVER_FORWARD_HEADERS_STRATEGY=native \
     AGENT_WORKSPACE_DIR=/data/workspace \
     LOG_DIR=/data/logs
 RUN groupadd --gid 10001 tyler \
@@ -39,6 +56,10 @@ WORKDIR /app
 COPY --from=backend-build /src/target/tyler-agent-*.jar tyler-agent.jar
 # The backend's default worker command resolves this path from the working directory.
 COPY --from=worker-build /src/agent-python/dist/tyler-agent-worker agent-python/dist/tyler-agent-worker
+# The web folder: the page, and the Caddy configuration that serves it. The backend never reads
+# it. deploy/deploy-on-host.sh copies it out of the image onto the host, where Caddy serves it.
+COPY --from=frontend-build /src/frontend/dist web/frontend
+COPY caddy web/caddy
 USER tyler
 VOLUME /data
 EXPOSE 8080
