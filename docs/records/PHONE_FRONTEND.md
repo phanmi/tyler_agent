@@ -44,6 +44,7 @@ This tracker covers issue #123: running the frontend on iPhone and Android as a 
 | D30 | 2026-12-07 | Whether a failed run may have saved something is taken from the session's ledger, for every way a run can end. That is option A of [Q6](#q5-to-q8-decided-as-d29-to-d32). |
 | D31 | 2026-12-07 | `App` forgets a given-back message once the message field has it. A draft is lost when the user leaves Chat, as before. That is option A of [Q7](#q5-to-q8-decided-as-d29-to-d32). |
 | D32 | 2026-12-07 | A chat request that arrives after the backend said that it does not know the message stays possible, and runs. That is option A of [Q8](#q5-to-q8-decided-as-d29-to-d32). |
+| D33 | 2026-12-07 | A write that Java refused keeps counting as one that may be saved. `saved` stays what the session's ledger holds (D30), and the ledger marks every write operation that failed as one whose end is not known. So the page warns about the Calendar for a message whose write a validator refused, where nothing was saved. It is option A of [the finding of step 20](#2026-12-07-pr-d-a-refused-write-still-counts-as-maybe-saved), decided in the words "A, commit and push step 20, then start step 21". |
 
 ### Points in #123 the maintainer has not confirmed
 
@@ -1371,3 +1372,49 @@ PR C is merged (#138). The automated review of its last commit found nothing, an
 - **Still not checked by a run:** what Caddy sends with its own 502 and 504, and that Chrome does not send a cancelled request again. Step 24 can show both.
 
 Step 20 is next. It waits for the maintainer's word.
+
+### 2026-12-07 PR D: step 20, the backend runs a message once
+
+The maintainer started the step with the words "start step 20". The backend now takes an ID with each chat request, runs an ID once, and tells what became of one message.
+
+- **Read first:** the backend standards in full, and the frontend standards before the one changed line in the packaged app's smoke test.
+- **What was built,** as the [design](#pr-d) names it:
+  - **`ChatRequestValidator`** refuses a chat request without an ID of 32 lowercase hexadecimal characters and names the field. It also holds the blank-message check that the controller had.
+  - **`ChatMessageRuns`,** behind `IChatMessageRuns`, keeps the entries, and its comment says how an entry changes. `ChatMessageOutcome` is the form in which it tells what became of a message: answered, failed, or unknown.
+  - **`PythonAgentService.ask`** takes the ID and runs the message through `ChatMessageRuns`, which is asked before the lane. When a run fails, the lane's thread asks the worker whether the run may have saved something, and notes that on the entry before the lane takes the next message.
+  - **`PythonWorker.latestRunMayHaveSaved`** is the one new method of D30. It reads the session's ledger through the new `ProtocolSession.mayHaveSaved`, and it says no for a call that started no run.
+  - **`AgentController`** answers `GET /api/agent/chat/{messageId}`.
+  - **Unchanged:** the worker protocol, `contracts/agent/` and Python.
+- **What the design left open, and the agent chose:**
+  - **The ID of the question is not checked for its form.** The chat request refuses an ID of another form, so such an ID can have no entry, and the answer is "unknown". A 400 would be no answer to the page, which would then ask again each time the user comes back.
+  - **A repeat or a question whose thread is interrupted while it waits** gives up with `REQUEST_CANCELLED`, as a request does that waits for the lane. A thread is interrupted when the server stops.
+  - **A run that ends with an `Error`,** such as memory that ran out, ends its entry as failed. Without that, every repeat and every question about the message would wait for ever.
+  - **"The same words under two IDs: two runs"** got no test of its own. `equalFoodEntriesAppendHaveStableIdsAndSupportCalendarDeletion` sends one message twice and expects two food records, and since this step each of the two requests has its own ID.
+- **Found on the way:**
+  - **A write that Java refused counts as "may be saved".** The ledger marks every write operation that failed as one whose end is not known, also when a validator refused it before anything was written. `WorkerMessages` gives the reason: a thrown exception does not prove a rollback. So the question says `"saved": true` for a `recordFood` with a negative amount, where nothing was saved. The ledger did this before PR D, and D30 takes `saved` from it. With step 22 the page will then tell the user to check the Calendar where there is nothing to find. This was put to the maintainer with the report of the step, and is [decided as D33](#2026-12-07-pr-d-a-refused-write-still-counts-as-maybe-saved).
+  - **Two more senders of the chat request,** which the design did not name. One is `src/main/resources/static/index.html`, a page that no document mentions. The other is the packaged app's smoke test, `desktop-smoke.cjs`, which without an ID would wait for a write that never comes. Both send an ID now.
+  - **Two tests would have passed for the wrong reason.** `BackendReadinessIntegrationTest` and `httpChatHistoryAndClearContractsRemainCompatible` expect 400 for a provider without a key. A request without an ID gets 400 too. Both send an ID now and check the text of the error.
+  - **The page sends no ID before step 21.** On this step alone the app's chat gets 400. The UI tests answer in the backend's place, so they do not show it.
+- **How it was checked:**
+  - **`mvn clean test`:** 998 tests, no failure, 5 skipped. The skipped ones are in four classes that this step does not touch.
+  - **Each new check was shown to fail without its code.** 23 changes were made to the code, one at a time, and taken back. Each made the tests fail that are written for it:
+    - in `ChatMessageRuns`: every request runs, every ID finds the first entry, the question does not wait, nothing is dropped, an entry that runs is dropped too, the start of the memory is not moved, "unknown" carries no time, an `Error` does not end the entry, a noted save is left out, an interrupted wait fails in another way;
+    - in the validator, the controller and the configuration: the ID is not checked, the blank message is not checked, the missing request is not checked, the ID is not passed to the service, the empty fields of an answer are sent, `ChatMessageRuns` is no bean;
+    - in the ledger's read: `ProtocolSession` does not count a write whose end is not known, the worker does not empty its ledger at a call, the worker never reads it;
+    - over HTTP with the real worker: every request runs (the two new tests of a repeat fail, and two older ones), the service notes no save (ten tests fail), the question does not wait (its new test fails), the worker does not empty its ledger (the request that was refused after a time limit says "saved").
+  - **`npm run check`,** for the line in the smoke test: 146 UI tests and the script tests passed, and the build ran.
+  - **The Python checks,** though nothing of Python changed: 1,009 tests passed and 1 was skipped, with the format, lint and type checks clean.
+  - **The links** of the documents.
+- **Not checked:**
+  - The packaged app's smoke test was not run on this machine. CI's "Windows packaged smoke" job runs it.
+  - The PC check. It is made on the PR's last commit.
+- **Documents:** the developer guide's table of endpoints, and the session guide's rows for `PythonAgentService`, `ChatMessageRuns` and `PythonWorker`. The developer guide's paragraph on a cut-off chat and the [user guide](../guides/PHONE.md) stay as they are until the page sends the ID and asks the server (steps 21 and 22).
+
+### 2026-12-07 PR D: a refused write still counts as maybe saved
+
+- **The finding** is the first one that [step 20](#2026-12-07-pr-d-step-20-the-backend-runs-a-message-once) found on the way: the question says `"saved": true` for a message whose write a validator refused.
+- **The options:**
+  - **A. Leave it.** The answer is wrong to the safe side only: it warns where nothing was saved, and never says "nothing saved" where something was. The agent proposed this.
+  - **B. Count a validator's refusal as "nothing saved".** That changes the `writeOutcome` that the bridge sends to Python with a failed operation, so it changes the worker's contract and its fixtures on both sides, and would need a design of its own.
+- **Decided:** A (D33), in the words "A, commit and push step 20, then start step 21".
+- **What follows:** no code changes. Step 20 is committed and pushed on these words, and step 21 starts.

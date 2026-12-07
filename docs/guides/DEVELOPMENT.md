@@ -239,7 +239,8 @@ All routes use the running backend's assigned address. When an access token is c
 
 | Method | Route | Purpose |
 |---|---|---|
-| POST | `/api/agent/chat` | Send `{ "message": "..." }`; receive `{ "reply": "..." }`. |
+| POST | `/api/agent/chat` | Send `{ "messageId": "...", "message": "..." }`; receive `{ "reply": "..." }`. `messageId` is the client's own ID for this one message: 32 lowercase hexadecimal characters, new for each press of Send. A request without such an ID gets HTTP 400 and runs nothing. A request that arrives again with an ID starts no second run. It waits for the first request with that ID, and gets the same reply or the same error. |
+| GET | `/api/agent/chat/{messageId}` | Ask what became of one message. It never starts a run, and it waits while the message runs. The answer is HTTP 200 with `{ "state": "answered", "reply": "..." }`, with `{ "state": "failed", "saved": true }` or `false`, or with `{ "state": "unknown", "remembersForMs": ... }`. `saved` says whether the failed message may have saved something. `unknown` means that the backend has no entry for the ID, and `remembersForMs` is for how long it has kept every message that reached it. The backend [remembers the messages](../architecture/AGENT_SESSION.md#configuration-and-lifecycle-ownership) in memory. |
 | GET | `/api/agent/history` | Read retained conversation history. |
 | DELETE | `/api/agent/history` | Clear conversation history. |
 | GET / POST | `/api/userinfo` | Read or save the user profile. |

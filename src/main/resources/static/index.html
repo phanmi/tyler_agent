@@ -113,6 +113,13 @@
       replyEl.className = 'reply' + (cls ? ' ' + cls : '');
     }
 
+    // The backend runs a message once for each ID, so every send gets a new one:
+    // 32 lowercase hexadecimal characters.
+    function newMessageId() {
+      const bytes = crypto.getRandomValues(new Uint8Array(16));
+      return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    }
+
     async function send(message) {
       sendBtn.disabled = true;
       setReply('Thinking...', 'loading');
@@ -120,7 +127,7 @@
         const res = await fetch('/api/agent/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message })
+          body: JSON.stringify({ messageId: newMessageId(), message })
         });
 
         if (!res.ok) {

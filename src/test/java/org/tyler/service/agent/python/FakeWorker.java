@@ -35,7 +35,7 @@ public final class FakeWorker {
                 switch (message.path("type").asText()) {
                     case "shutdown" -> { if (!mode.equals("ignore_shutdown")) return; }
                     case "run" -> run(mode, message);
-                    case "operation_result" -> result(message);
+                    case "operation_result" -> result(mode, message);
                     case "cancel" -> {
                         if (!mode.equals("ignore_cancel")) {
                             if (mode.equals("late")) send(WorkerTestSupport.fixture("time_request"));
@@ -57,8 +57,8 @@ public final class FakeWorker {
             case "hang", "ignore_cancel", "late" -> { }
             case "operation_then_remote_failure" -> send(WorkerTestSupport.fixture(
                     runs == 1 ? "time_request" : "failed_storage"));
-            case "operation", "duplicate", "write" -> {
-                ObjectNode call = WorkerTestSupport.fixture(mode.equals("write") ? "food_request" : "time_request");
+            case "operation", "duplicate", "write", "write_then_failure" -> {
+                ObjectNode call = WorkerTestSupport.fixture(mode.startsWith("write") ? "food_request" : "time_request");
                 send(call);
                 if (mode.equals("duplicate")) send(call);
             }
@@ -73,10 +73,12 @@ public final class FakeWorker {
         }
     }
 
-    private static void result(JsonNode message) throws Exception {
-        ObjectNode response = WorkerTestSupport.fixture(message.path("payload").path("outcome").asText().equals("success")
-                ? "completed" : "failed_provider");
-        if (response.path("type").asText().equals("failed")) {
+    private static void result(String mode, JsonNode message) throws Exception {
+        // "write_then_failure" fails at its provider after the write was confirmed.
+        boolean completes = message.path("payload").path("outcome").asText().equals("success")
+                && !mode.equals("write_then_failure");
+        ObjectNode response = WorkerTestSupport.fixture(completes ? "completed" : "failed_provider");
+        if (message.path("payload").has("error")) {
             ((ObjectNode) response.path("payload")).set("error", message.path("payload").path("error"));
         }
         send(response);

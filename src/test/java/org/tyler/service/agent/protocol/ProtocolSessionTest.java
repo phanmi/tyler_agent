@@ -126,6 +126,31 @@ class ProtocolSessionTest {
     }
 
     @Test
+    void mayHaveSavedFollowsTheLedgerOfTheLatestRun() {
+        assertFalse(session.mayHaveSaved());
+        accept("food_request", "python");
+        assertTrue(session.mayHaveSaved(), "A write whose end is not known yet");
+        accept("food_result", "java");
+        assertTrue(session.mayHaveSaved(), "A confirmed write");
+        accept("failed_provider", "python");
+        assertTrue(session.mayHaveSaved(), "The run's failure does not take the write back");
+        ObjectNode nextRun = ProtocolTestFixtures.message("run");
+        nextRun.put("requestId", "req-next");
+        session.accept(nextRun, "java");
+        assertFalse(session.mayHaveSaved(), "The next run has saved nothing yet");
+    }
+
+    @Test
+    void aWriteThatSettledAsNotSavedNoLongerCounts() {
+        ObjectNode request = ProtocolTestFixtures.message("food_request");
+        session.accept(request, "python");
+        session.observe("pipe_eof", "", "");
+        assertTrue(session.mayHaveSaved());
+        session.observe("operation_settled", "none", request.path("payload").path("operationId").asText());
+        assertFalse(session.mayHaveSaved());
+    }
+
+    @Test
     void historyFailurePreservesCommittedToolsWithoutReplay() {
         accept("food_request", "python");
         accept("food_result", "java");

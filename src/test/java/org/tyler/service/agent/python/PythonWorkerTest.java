@@ -116,6 +116,7 @@ class PythonWorkerTest {
                 Duration.ofSeconds(1), Duration.ofSeconds(1), base.shutdownGrace(), base.queueCapacity());
         try (var worker = new PythonWorker(bounded, (name, input) -> { fail("No operation was authorized"); return null; })) {
             assertEquals("DEADLINE_EXCEEDED", assertThrows(ProtocolException.class, () -> worker.execute(payload())).code());
+            assertFalse(worker.latestRunMayHaveSaved(), "The run ran out of time before any write");
             await(() -> !ProcessHandle.of(worker.pid()).map(ProcessHandle::isAlive).orElse(false));
         }
     }
@@ -135,11 +136,34 @@ class PythonWorkerTest {
             assertTrue(entered.await(10, TimeUnit.SECONDS));
             ProcessHandle.of(worker.pid()).orElseThrow().destroyForcibly();
             assertThrows(java.util.concurrent.ExecutionException.class, () -> answer.get(5, TimeUnit.SECONDS));
+            assertTrue(worker.latestRunMayHaveSaved(), "The worker was lost under a write whose end is not known");
             assertEquals("WORKER_UNAVAILABLE", assertThrows(ProtocolException.class, () -> worker.execute(payload())).code());
+            assertFalse(worker.latestRunMayHaveSaved(), "A call that started no run saved nothing");
             assertEquals(1, calls.get());
             release.countDown();
             assertTrue(settled.await(5, TimeUnit.SECONDS));
         } finally { release.countDown(); }
+    }
+
+    /** The record is the session's ledger, and it is read after the history was settled, as the chat service does. */
+    @ParameterizedTest
+    @CsvSource({"complete, false", "write, true"})
+    void aCompletedRunTellsWhetherItSavedSomething(String mode, boolean saved) {
+        try (var worker = new PythonWorker(settings(mode), (name, input) -> fixture("food_result").path("payload").path("result"))) {
+            assertFalse(worker.latestRunMayHaveSaved(), "No run was started yet");
+            assertNotNull(worker.execute(payload()));
+            worker.historySettled(false);
+            assertEquals(saved, worker.latestRunMayHaveSaved());
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"failed_provider, false", "write_then_failure, true"})
+    void aRunThatFailedAtItsProviderTellsWhetherAWriteWasConfirmedBefore(String mode, boolean saved) {
+        try (var worker = new PythonWorker(settings(mode), (name, input) -> fixture("food_result").path("payload").path("result"))) {
+            assertThrowsExactly(IllegalStateException.class, () -> worker.execute(payload()));
+            assertEquals(saved, worker.latestRunMayHaveSaved());
+        }
     }
 
     @ParameterizedTest
@@ -214,7 +238,9 @@ class PythonWorkerTest {
             var expired = assertThrows(java.util.concurrent.ExecutionException.class, () -> outcome.get(4, TimeUnit.SECONDS));
             assertEquals("DEADLINE_EXCEEDED", ((ProtocolException) expired.getCause()).code());
             assertEquals(1, settled.getCount());
+            assertTrue(worker.latestRunMayHaveSaved(), "The run ran out of time under a write whose end is not known");
             assertEquals("WORKER_UNAVAILABLE", assertThrows(ProtocolException.class, () -> worker.execute(payload())).code());
+            assertFalse(worker.latestRunMayHaveSaved(), "A call that started no run saved nothing");
             release.countDown();
             assertTrue(settled.await(5, TimeUnit.SECONDS));
         } finally { release.countDown(); }

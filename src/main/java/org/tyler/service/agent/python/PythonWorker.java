@@ -22,6 +22,11 @@ import java.util.concurrent.TimeoutException;
 /**
  * Owns one private worker process. All ledger changes use lock; blocking I/O, service callbacks,
  * and caller waits run separately. A timed-out service is never interrupted or replayed.
+ *
+ * <p>{@code startedRunLedger} is the session of the run that the latest {@link #execute} call
+ * started. Each call empties it first and sets it once the worker's session has accepted the run,
+ * so a call that fails before that leaves it empty. {@link #latestRunMayHaveSaved} reads the
+ * session's ledger through it, however the run ended.
  */
 public final class PythonWorker implements AutoCloseable {
     private static final Logger log = LoggerFactory.getLogger(PythonWorker.class);
@@ -33,6 +38,7 @@ public final class PythonWorker implements AutoCloseable {
     private final java.util.concurrent.ExecutorService operations = Executors.newThreadPerTaskExecutor(
             Thread.ofVirtual().name("agent-operation-", 0).factory());
     private Connection connection;
+    private ProtocolSession startedRunLedger;
     private boolean closed;
     private int pendingOperations;
 
@@ -85,6 +91,7 @@ public final class PythonWorker implements AutoCloseable {
 
     /** The conversation lane guarantees at most one caller; callbacks and deadlines stay independent. */
     public String execute(ObjectNode payload) {
+        synchronized (lock) { startedRunLedger = null; }
         start();
         Connection current;
         Run run;
@@ -101,6 +108,7 @@ public final class PythonWorker implements AutoCloseable {
                 breakConnection(current, e.code());
                 throw e;
             }
+            startedRunLedger = current.session;
             current.runs++;
             run.deadline = timers.schedule(() -> cancel(current, run, "DEADLINE_EXCEEDED"),
                     settings.runTimeout().toMillis(), TimeUnit.MILLISECONDS);
@@ -113,6 +121,21 @@ public final class PythonWorker implements AutoCloseable {
             throw new ProtocolException("REQUEST_CANCELLED");
         } catch (ExecutionException e) {
             throw unwrap(e);
+        }
+    }
+
+    /**
+     * Whether the run that the latest {@link #execute} call started may have saved something. That
+     * is Java's own record, from the session's ledger: a write that is confirmed, or one whose end
+     * is not known yet. It holds for a run that failed, ran out of time or lost its worker as for
+     * one that completed. False when that call started no run.
+     *
+     * <p>The answer is about the latest call. The conversation lane's thread therefore asks before
+     * it takes the next message.
+     */
+    public boolean latestRunMayHaveSaved() {
+        synchronized (lock) {
+            return startedRunLedger != null && startedRunLedger.mayHaveSaved();
         }
     }
 

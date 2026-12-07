@@ -27,6 +27,7 @@ import org.tyler.service.chatHistory.ChatHistoryService;
 import org.tyler.filesandbox.FileSandbox;
 import org.tyler.filesandbox.IFileSandboxRead;
 import org.tyler.filesandbox.IFileSandboxWrite;
+import org.tyler.validation.ChatRequestValidator;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -76,8 +77,8 @@ class PythonAgentServiceTest {
         var settings = settings("complete");
         try (var lane = new ConversationLane(settings)) {
             var history = new CoordinatedChatHistoryService(store, lane);
-            var service = new PythonAgentService(worker, lane, defaults(), keys, history, settings);
-            assertEquals("reply", service.ask("question"));
+            var service = new PythonAgentService(worker, lane, defaults(), keys, history, settings, new ChatMessageRuns());
+            assertEquals("reply", service.ask(messageId(), "question"));
             verify(worker).historySettled(true);
             verify(writer).write(eq("history.json"), anyString());
         }
@@ -100,10 +101,10 @@ class PythonAgentServiceTest {
         when(store.clear()).thenAnswer(call -> { saved.clear(); return List.of(); });
         try (var lane = new ConversationLane(settings); var worker = new PythonWorker(settings, (name, input) -> null)) {
             var history = new CoordinatedChatHistoryService(store, lane);
-            var service = new PythonAgentService(worker, lane, defaults(), keys, history, settings);
-            var first = CompletableFuture.supplyAsync(() -> service.ask("first"));
+            var service = new PythonAgentService(worker, lane, defaults(), keys, history, settings, new ChatMessageRuns());
+            var first = CompletableFuture.supplyAsync(() -> service.ask(messageId(), "first"));
             assertTrue(appendEntered.await(10, TimeUnit.SECONDS));
-            var second = CompletableFuture.supplyAsync(() -> service.ask("second"));
+            var second = CompletableFuture.supplyAsync(() -> service.ask(messageId(), "second"));
             await(() -> lane.queuedRequests() == 1);
             when(keys.get(LlmProvider.OPENAI)).thenReturn("SYNTHETIC_B");
             release.countDown();
@@ -127,8 +128,8 @@ class PythonAgentServiceTest {
         });
         try (var lane = new ConversationLane(settings); var worker = new PythonWorker(settings, (name, input) -> null)) {
             var history = new CoordinatedChatHistoryService(store, lane);
-            var service = new PythonAgentService(worker, lane, defaults(), keys, history, settings);
-            var answer = CompletableFuture.supplyAsync(() -> service.ask("message"));
+            var service = new PythonAgentService(worker, lane, defaults(), keys, history, settings, new ChatMessageRuns());
+            var answer = CompletableFuture.supplyAsync(() -> service.ask(messageId(), "message"));
             assertTrue(entered.await(10, TimeUnit.SECONDS));
             var cleared = CompletableFuture.supplyAsync(history::clear);
             await(() -> lane.queuedRequests() == 1);
@@ -144,13 +145,13 @@ class PythonAgentServiceTest {
         var keys = mock(ILlmKeyService.class);
         var history = mock(IChatHistoryService.class); when(history.get()).thenReturn(List.of());
         try (var lane = new ConversationLane(settings); var worker = new PythonWorker(settings, (name, input) -> null)) {
-            var service = new PythonAgentService(worker, lane, defaults(), keys, history, settings);
-            assertThrows(ApiKeyMissingException.class, () -> service.ask("missing"));
+            var service = new PythonAgentService(worker, lane, defaults(), keys, history, settings, new ChatMessageRuns());
+            assertThrows(ApiKeyMissingException.class, () -> service.ask(messageId(), "missing"));
             assertEquals(-1, worker.pid());
             verifyNoInteractions(history);
             when(keys.get(LlmProvider.OPENAI)).thenReturn("SYNTHETIC");
             when(history.appendExchange(anyString(), anyString())).thenThrow(new IllegalStateException("history unavailable"));
-            assertThrows(IllegalStateException.class, () -> service.ask("message"));
+            assertThrows(IllegalStateException.class, () -> service.ask(messageId(), "message"));
             verify(history, times(1)).appendExchange(anyString(), anyString());
         }
     }
@@ -163,8 +164,8 @@ class PythonAgentServiceTest {
         var keys = mock(ILlmKeyService.class); when(keys.get(LlmProvider.OPENAI)).thenReturn("SYNTHETIC");
         var history = mock(IChatHistoryService.class); when(history.get()).thenReturn(List.of());
         try (var lane = new ConversationLane(settings); var worker = new PythonWorker(settings, (name, input) -> null)) {
-            var service = new PythonAgentService(worker, lane, defaults(), keys, history, settings);
-            RuntimeException error = assertThrows(RuntimeException.class, () -> service.ask("message"));
+            var service = new PythonAgentService(worker, lane, defaults(), keys, history, settings, new ChatMessageRuns());
+            RuntimeException error = assertThrows(RuntimeException.class, () -> service.ask(messageId(), "message"));
             assertEquals(type, error.getClass().getSimpleName());
             verify(history, never()).appendExchange(anyString(), anyString());
         }
@@ -176,17 +177,24 @@ class PythonAgentServiceTest {
         var keys = mock(ILlmKeyService.class); when(keys.get(LlmProvider.OPENAI)).thenReturn("SYNTHETIC");
         var history = mock(IChatHistoryService.class); when(history.get()).thenReturn(List.of());
         try (var lane = new ConversationLane(settings); var worker = new PythonWorker(settings, (name, input) -> null)) {
-            var service = new PythonAgentService(worker, lane, defaults(), keys, history, settings);
-            var mvc = MockMvcBuilders.standaloneSetup(new AgentController(service, history))
+            var runs = new ChatMessageRuns();
+            var service = new PythonAgentService(worker, lane, defaults(), keys, history, settings, runs);
+            var mvc = MockMvcBuilders.standaloneSetup(new AgentController(service, history, new ChatRequestValidator(), runs))
                     .setControllerAdvice(new GenericExceptionHandler(), new ApiKeyExceptionHandler()).build();
-            mvc.perform(post("/api/agent/chat").contentType("application/json").content("{\"message\":\" hello \"}"))
+            mvc.perform(post("/api/agent/chat").contentType("application/json").content(chatBody(" hello ")))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.reply").value("hello:0:SYNTHETIC"));
             mvc.perform(get("/api/agent/history")).andExpect(status().isOk()).andExpect(content().json("[]"));
             mvc.perform(delete("/api/agent/history")).andExpect(status().isOk()).andExpect(content().json("[]"));
             when(keys.get(LlmProvider.OPENAI)).thenReturn("");
-            mvc.perform(post("/api/agent/chat").contentType("application/json").content("{\"message\":\"hi\"}"))
-                    .andExpect(status().isBadRequest());
+            // The error names the key, so the 400 is not the one of a request that is not well formed.
+            mvc.perform(post("/api/agent/chat").contentType("application/json").content(chatBody("hi")))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error").value("OpenAI API key is empty; chat is unavailable"));
         }
+    }
+
+    private static String chatBody(String message) {
+        return "{\"messageId\":\"" + messageId() + "\",\"message\":\"" + message + "\"}";
     }
 
     @ParameterizedTest
@@ -208,8 +216,8 @@ class PythonAgentServiceTest {
         });
         var settings = settings("complete");
         try (var lane = new ConversationLane(settings)) {
-            var service = new PythonAgentService(worker, lane, selected(active, model), keys, history, settings);
-            assertEquals("reply", service.ask("question"));
+            var service = new PythonAgentService(worker, lane, selected(active, model), keys, history, settings, new ChatMessageRuns());
+            assertEquals("reply", service.ask(messageId(), "question"));
         }
         verify(keys, never()).get(argThat(provider -> provider != active));
     }
@@ -230,8 +238,8 @@ class PythonAgentServiceTest {
         when(worker.execute(any())).thenReturn("reply");
         var settings = settings("complete");
         try (var lane = new ConversationLane(settings)) {
-            var service = new PythonAgentService(worker, lane, llm, keys, history, settings);
-            assertEquals("reply", service.ask("question"));
+            var service = new PythonAgentService(worker, lane, llm, keys, history, settings, new ChatMessageRuns());
+            assertEquals("reply", service.ask(messageId(), "question"));
         }
         var run = ArgumentCaptor.forClass(ObjectNode.class);
         verify(worker).execute(run.capture());
@@ -253,8 +261,8 @@ class PythonAgentServiceTest {
         var settings = settings("complete");
         try (var lane = new ConversationLane(settings)) {
             var service = new PythonAgentService(worker, lane,
-                    selected(active, TestLlmModels.CATALOG.defaultModel(active)), keys, history, settings);
-            var error = assertThrows(ApiKeyMissingException.class, () -> service.ask("question"));
+                    selected(active, TestLlmModels.CATALOG.defaultModel(active)), keys, history, settings, new ChatMessageRuns());
+            var error = assertThrows(ApiKeyMissingException.class, () -> service.ask(messageId(), "question"));
             assertEquals(name + " API key is empty; chat is unavailable", error.getMessage());
         }
         verifyNoInteractions(worker, history);
@@ -276,9 +284,9 @@ class PythonAgentServiceTest {
         });
         var settings = settings("complete");
         try (var lane = new ConversationLane(settings)) {
-            var service = new PythonAgentService(worker, lane, llm, keys, history, settings);
-            service.ask("first");
-            service.ask("second");
+            var service = new PythonAgentService(worker, lane, llm, keys, history, settings, new ChatMessageRuns());
+            service.ask(messageId(), "first");
+            service.ask(messageId(), "second");
         }
         assertEquals(List.of("openai", "anthropic"), providers);
     }
@@ -292,7 +300,7 @@ class PythonAgentServiceTest {
         when(worker.execute(any())).thenReturn("reply");
         var settings = settings("complete");
         try (var lane = new ConversationLane(settings)) {
-            new PythonAgentService(worker, lane, defaults(), keys, history, settings).ask("question");
+            new PythonAgentService(worker, lane, defaults(), keys, history, settings, new ChatMessageRuns()).ask(messageId(), "question");
         }
         var run = ArgumentCaptor.forClass(ObjectNode.class);
         verify(worker).execute(run.capture());
@@ -310,8 +318,8 @@ class PythonAgentServiceTest {
         var worker = mock(PythonWorker.class);
         var settings = settings("complete");
         try (var lane = new ConversationLane(settings)) {
-            var service = new PythonAgentService(worker, lane, llm, keys, history, settings);
-            assertSame(invalid, assertThrows(FileReadException.class, () -> service.ask("question")));
+            var service = new PythonAgentService(worker, lane, llm, keys, history, settings, new ChatMessageRuns());
+            assertSame(invalid, assertThrows(FileReadException.class, () -> service.ask(messageId(), "question")));
         }
         verifyNoInteractions(keys, worker, history);
     }

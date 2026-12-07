@@ -6,7 +6,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const os = require('node:os')
 const { spawn, spawnSync } = require('node:child_process')
-const { createHash } = require('node:crypto')
+const { createHash, randomBytes } = require('node:crypto')
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 async function until(check, label, timeout = 45000) {
@@ -350,7 +350,8 @@ async function run() {
     const pending = fetch(url + '/api/agent/chat', {
       method: 'POST',
       headers: { ...auth, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: 'write then wait' }),
+      // The backend refuses a chat request without a message ID of 32 lowercase hexadecimal characters.
+      body: JSON.stringify({ messageId: randomBytes(16).toString('hex'), message: 'write then wait' }),
     }).catch(() => null)
     await until(() => fs.existsSync(path.join(app.data, 'smoke.txt')), 'real committed sandbox write')
     await app.quit()
