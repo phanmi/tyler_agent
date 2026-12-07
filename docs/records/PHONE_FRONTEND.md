@@ -37,6 +37,7 @@ This tracker covers issue #123: running the frontend on iPhone and Android as a 
 | D23 | 2026-12-06 | A web folder on the host holds the name of the image it came out of. A previous web folder that is still there when a deployment starts means that the last deployment was cut off. The script then puts that folder back, and its rollback goes to the image the folder names, not to the container on the host. This adds to answer 2 of the [design for PR C](#pr-c). It is option A of the [finding on the fixed PR C](#2026-12-06-pr-c-the-review-of-the-fixed-head), decided in the words "A, fix it, commit and push, reply to the comments". |
 | D24 | 2026-12-06 | A deployment that follows one that was cut off first rolls that one back completely, before it pulls anything: the page, a Caddy that is not up, and the backend, which goes back to the image that the previous web folder names. What does not come back is printed, and the deployment goes on. This extends D23. It is option A of the [two findings on D23's fix](#2026-12-06-pr-c-a-cut-off-deployment-is-rolled-back-completely), decided in the same words, "A, fix it, commit and push, reply to the comments". |
 | D25 | 2026-12-06 | The rollback of D24 brings the backend back first and the page last. The previous web folder is the only sign that a deployment was cut off, so it stays where it is until the backend step has ended, and a rollback that is cut off too is done again by the next deployment. This changes the order of D24. It is option A of the [finding on D24's fix](#2026-12-06-pr-c-the-sign-of-a-cut-off-deployment-stays-until-the-backend-is-back), decided in the same words once more. |
+| D26 | 2026-12-06 | The rollback of D24 waits for a backend of the image from before that already runs, as it waits for one that it started. It starts the image again when that backend does not answer. It is option A of the [finding on D25's fix](#2026-12-06-pr-c-the-recovery-waits-for-a-backend-that-already-runs), decided in the same words again. |
 
 ### Points in #123 the maintainer has not confirmed
 
@@ -164,7 +165,7 @@ The PR C design says how the server gets the same two files. In both places Cadd
 
 ### PR C
 
-It changes what a deploy ships. The design below was written in step 16, and the maintainer approved it on 2026-12-05 (D18). Its three questions were decided as it proposed ([D19 to D21](#q2-to-q4-decided-as-d19-to-d21)). It stands here as it was approved. The [execution record](#2026-12-05-steps-17-and-18-the-server-serves-the-page) says where the code differs from it. D22 changed the order of a deployment afterwards: steps 2 and 3 of answer 2 change places, and a failed step 3 no longer starts the previous image, because the backend was not stopped. D23, D24 and D25 added what a deployment does after one that was cut off.
+It changes what a deploy ships. The design below was written in step 16, and the maintainer approved it on 2026-12-05 (D18). Its three questions were decided as it proposed ([D19 to D21](#q2-to-q4-decided-as-d19-to-d21)). It stands here as it was approved. The [execution record](#2026-12-05-steps-17-and-18-the-server-serves-the-page) says where the code differs from it. D22 changed the order of a deployment afterwards: steps 2 and 3 of answer 2 change places, and a failed step 3 no longer starts the previous image, because the backend was not stopped. D23 to D26 added what a deployment does after one that was cut off.
 
 **How it is today.** The host runs two containers on one Docker network.
 
@@ -1132,5 +1133,42 @@ The automated review looked at the head with D24's fix and had two findings. Its
   - **A deployment that runs to its end** ships both, and its rollback restores both.
   - **A deployment that follows one that was cut off** first restores both, also when the one before it was cut off in that recovery.
   - **Not covered:** the time between a cut-off and the next deployment, and finding 3.
+  - **Whether that meets the criterion is the maintainer's to say.** The follow-up issue for the time in between is still only offered.
+- **Still not run:** anything on AWS, and part 1 of the PC check.
+
+### 2026-12-06 PR C: the recovery waits for a backend that already runs
+
+The automated review of the head with D25's fix raised finding 3 of the entry before this one on #138 too. Its review of the throwaway PR for this round's fix then had a finding on the new check, which is open.
+
+- **Decided:** A for finding 3, in the words "A, fix it, commit and push, reply to the comments" (D26).
+- **What was done:**
+  - **`restore_previous_backend` waits for a container of the image from before that runs.** It is the wait that a started image gets, of up to three minutes.
+  - **A backend that does not answer in that time is replaced.** So is one that Docker has started again. The script stops it and starts the image again, as it does when the host runs another image or none.
+  - **A backend that ran all along answers the first request,** so for it this is one request more.
+- **What this costs:** the longest recovery takes three and a half minutes more, for the wait and the stop of a backend that never answers. The waits and stops of the longest deployment then add up to about 14 minutes. The 20 minutes that the host gets for the script are kept.
+- **The deployment test:**
+  - **A deployment can be killed after a Docker command has ended,** and no longer only before the command runs. `cut_off_deployment` takes `before` or `after`.
+  - **The check for a recovery that was cut off runs both ways.** The kill before `docker run` leaves no backend, as in D25. The kill after it leaves the old image starting.
+  - **The third deployment cannot be pulled, and the check asks the backend once when it has ended.** So after the kill that follows `docker run`, the backend answers only if that deployment waited for it.
+- **Not tested:** a backend that runs and never answers, and one that Docker keeps starting again. The first would add three minutes of waiting to the test. Both end in the steps that a missing backend takes, and the check with the kill before `docker run` covers those.
+- **Tried on the development machine:** `bash -n` on the two scripts. The deployment script ran with the stand-ins in five cases: a backend that was left starting, one that never answers, one that Docker keeps starting again, and two of the earlier records. The other earlier cases were not run again, and the test's own stand-in for docker was not tried there. The maintainer said "skip the local check, go straight to the CI run".
+- **Shown to fail,** as before. The draft PR of the throwaway branch was [#143](https://github.com/phanmi/tyler_agent/pull/143), which is closed, and the branch is deleted. Each job's log was read:
+
+| What was broken | The check that failed, as the scripts printed it |
+|---|---|
+| Nothing | None: both scripts passed. |
+| As before the fix: a running container of the image from before is taken as restored | At the recovery that was cut off after `docker run`: `the backend answered HTTP 000` |
+| As before D25: the page goes back first, and the backend after it | At the recovery that was cut off before `docker run`: `expected` the image from before `to be running, found no backend container` |
+
+- **What the job that broke nothing showed** for the kill after `docker run`: the second deployment printed `Restoring` with the image from before, and was killed. The third printed that the last one was cut off, and no `Restoring`. So it waited for the container that ran. It failed at the pull, and the backend answered when it ended.
+- **Finding 4, open: the new check depends on how long the backend takes to start.** The review of #143 raised it. The maintainer has not decided it, and nothing was changed for it.
+  - **What the review says:** without the fix, the check fails only if the backend does not answer yet when the third deployment has ended. A backend that starts fast, or a pull that fails slowly, lets the check pass without the fix.
+  - **Checked against the test:** it holds for the check without the fix. With the fix the check passes whatever the times are.
+  - **How far apart the two times are** was not measured. The step's output in CI carries one timestamp for all its lines. As the agent reads the steps, the third deployment ends about a second after the kill, and the backend starts a Java process and the Python worker before it answers. In #143 the check failed without the fix, as it should.
+  - **The options:** A, the test holds the backend back. It pauses the container that the killed recovery started, and the stand-in for docker lets it go on when a deployment asks for its restart count, which only the wait does. Without the fix the backend stays paused, and the check fails every time. B, won't fix, because the check is certain with the fix, and without it the times are far apart. The agent proposes A.
+- **#123's criterion,** as the agent reads the state after this round:
+  - **A deployment that runs to its end** ships both, and its rollback restores both.
+  - **A deployment that follows one that was cut off** first restores both, and waits until the backend answers. That holds too when the one before it was cut off in that recovery.
+  - **Not covered:** the time between a cut-off and the next deployment.
   - **Whether that meets the criterion is the maintainer's to say.** The follow-up issue for the time in between is still only offered.
 - **Still not run:** anything on AWS, and part 1 of the PC check.
