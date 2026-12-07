@@ -78,7 +78,7 @@ it('sends when the active provider has a key, even if another provider has none'
 
   await send('hello')
 
-  expect(api.sendMessage).toHaveBeenCalledWith('hello')
+  expect(api.sendMessage).toHaveBeenCalledWith(expect.any(String), 'hello', expect.any(AbortSignal))
   expect(screen.getByText('Hello back')).toBeTruthy()
 })
 
@@ -91,6 +91,6 @@ it('lets the backend decide when provider settings could not be loaded', async (
 
   await send('hello')
 
-  expect(api.sendMessage).toHaveBeenCalledWith('hello')
+  expect(api.sendMessage).toHaveBeenCalledWith(expect.any(String), 'hello', expect.any(AbortSignal))
   expect(screen.getByText('Error: OpenAI API key is empty; chat is unavailable')).toBeTruthy()
 })

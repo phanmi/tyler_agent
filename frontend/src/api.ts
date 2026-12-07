@@ -78,7 +78,7 @@ export function configureApiBaseUrl(baseUrl: string, token: string): void {
 // A signal that aborts when either of two does, with that one's reason. AbortSignal.any does
 // this where the browser has it, which is from Safari 17.4 and Chrome 116. An older browser gets
 // a controller of the request's own, and each signal aborts it. A listener stays on a signal
-// that never aborts. Only the load of the provider settings comes this way.
+// that never aborts. The load of the provider settings and the chat request come this way.
 function abortedByEither(first: AbortSignal, second: AbortSignal): AbortSignal {
   if (typeof AbortSignal.any === 'function') return AbortSignal.any([first, second])
   const either = new AbortController()
@@ -132,6 +132,10 @@ export async function signOut(): Promise<void> {
 
 // Request body for POST /api/agent/chat.
 interface ChatRequest {
+  // The page's own ID for this one message: 32 lowercase hexadecimal characters, new for each
+  // press of Send. The backend runs a message once for each ID, however often its request
+  // arrives, and refuses a request without one (ChatRequestValidator).
+  messageId: string
   message: string
 }
 
@@ -141,8 +145,9 @@ interface ChatResponse {
 }
 
 // A chat request that ended without an answer. The connection failed, because the network
-// dropped or a phone put the page to sleep, or signing out cancelled the request. It says
-// nothing about the message itself. The backend may have received it, and then it finishes the
+// dropped or a phone put the page to sleep, or the request was cancelled: by signing out, or by
+// the page when the user came back to a request that still waited. It says nothing about the
+// message itself. The backend may have received it, and then it finishes the
 // run and saves the exchange whether or not anyone still waits for the answer. So the page must
 // not take the message for unsent.
 export class ChatCutOffError extends Error {
@@ -160,13 +165,16 @@ function isAbortError(error: unknown): boolean {
 // Keep fetch, JSON serialization, and error handling in one place
 // so components can send and receive messages without handling HTTP details.
 // This keeps network effects separate from UI rendering.
-export async function sendMessage(message: string): Promise<Message> {
+// `messageId` is the caller's ID for this one message (see ChatRequest), and `signal` is the
+// caller's way of cancelling the request.
+export async function sendMessage(messageId: string, message: string, signal: AbortSignal): Promise<Message> {
   let data: ChatResponse
   try {
     const res = await apiFetch(`/api/agent/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message } satisfies ChatRequest),
+      body: JSON.stringify({ messageId, message } satisfies ChatRequest),
+      signal,
     })
 
     if (!res.ok) throw await apiError(res, 'Request failed')
@@ -174,9 +182,9 @@ export async function sendMessage(message: string): Promise<Message> {
     data = (await res.json()) as ChatResponse
   } catch (error) {
     // fetch fails with a TypeError when the connection does, before the answer or while its
-    // body arrives. It fails with an AbortError when the request is cancelled, and a chat
-    // request passes no signal of its own, so only signing out cancels it (requestsUnderWay).
-    // A refusal by the backend is an ApiError and keeps its own meaning.
+    // body arrives. It fails with an AbortError when the request is cancelled, by the caller's
+    // signal or by signing out (requestsUnderWay). The backend does not notice either, and
+    // finishes the run. A refusal by the backend is an ApiError and keeps its own meaning.
     if (error instanceof TypeError || isAbortError(error)) throw new ChatCutOffError()
     throw error
   }

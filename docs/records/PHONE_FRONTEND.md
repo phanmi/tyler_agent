@@ -1418,3 +1418,26 @@ The maintainer started the step with the words "start step 20". The backend now 
   - **B. Count a validator's refusal as "nothing saved".** That changes the `writeOutcome` that the bridge sends to Python with a failed operation, so it changes the worker's contract and its fixtures on both sides, and would need a design of its own.
 - **Decided:** A (D33), in the words "A, commit and push step 20, then start step 21".
 - **What follows:** no code changes. Step 20 is committed and pushed on these words, and step 21 starts.
+
+### 2026-12-07 PR D: step 21, the page sends the ID and settles a request that still waits
+
+The page now sends an ID with each message, and it cancels a chat request that still waits when the user comes back to the page.
+
+- **What was built:**
+  - **`sendMessage`** takes the message's ID and a signal that cancels the request. A request that its caller cancelled ends as a cut-off chat, as one that signing out cancelled does.
+  - **`useMessageUnderWay`,** the new hook in `components/chat/`, makes the ID with `crypto.getRandomValues`, a new one for each press of Send. It holds the message that was sent last and the handle that cancels its request, and it cancels that request when the page is shown again. Its comment says how its state changes.
+  - **`App`** sends through the hook and no longer keeps the text of the cut-off message itself.
+- **Where the step ends, as the agent reads the plan:** after the cancelling, the page finds out from the server as it did after every cut-off chat before: it reads the conversation again and guesses from its end. The question about the one message, `GET /api/agent/chat/{messageId}`, takes the guess's place in step 22, for both cases at once, because the design has them go one way. So `api.ts` has no function for the question yet, and the hook does not hold yet when the message was sent. Step 22 is the first to use either.
+- **What the user sees between this step and step 22:** a user who leaves the page during a run and comes back before the answer has the request cancelled, though its answer would have come. The screen then shows the server's conversation, with the answer in it, under the line "The connection was lost while Tyler was answering". No connection was lost in that case. With step 22 the reply is shown as usual. The desktop app's window may do the same when it is minimized and brought back during a run. That was not tried.
+- **Found on the way:** in the UI tests' environment, the reason that an `AbortController` makes by itself is not an instance of the page's `DOMException`. A throwaway test showed it. `sendMessage` knows a cancelled request by that class. So the API test for a request that its caller cancels names the reason itself, and no test here runs a browser's own reason through `sendMessage`. The App tests put a stand-in in `sendMessage`'s place.
+- **How it was checked:**
+  - **`npm run check`:** 152 UI tests in 13 files and the script tests passed, with the format, lint and type checks clean, and the build ran.
+  - **Each new test was shown to fail without its code.** Seven changes were made to the code, one at a time, and taken back: the request carries no ID, the signal is not passed on, the request is not cancelled when the page is shown again, the request is cancelled when the page goes away, every message gets one ID, the ID is too short, the hook keeps the first message.
+  - **The links** of the documents.
+  - **The Java and Python checks** were not run again. Nothing of theirs changed since their run for step 20.
+- **Not checked:**
+  - The page against the real backend. The UI tests answer in the backend's place, and they hold the ID to the validator's form, 32 lowercase hexadecimal characters. The PC check runs the real pair.
+  - A real browser: that it reports the page as shown again when the user comes back, and that its own reason for a cancelled request is taken for a cut-off chat. Step 24 and the PC check can show both.
+- **Documents:** the developer guide says that each message has its own ID and who cancels a chat request, and it no longer lists the two cases of #132 as not covered. The [user guide](../guides/PHONE.md) has nothing on a screen that stays at "Thinking...", so it did not change.
+
+Step 22 is next.

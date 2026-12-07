@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { deferred } from './helpers/deferred'
 
 const TOKEN = '0123456789abcdef'.repeat(4)
+// A chat message's ID as the page makes it, and the signal of a caller that does not cancel.
+const MESSAGE_ID = '0123456789abcdef'.repeat(2)
+const notCancelled = () => new AbortController().signal
 
 // Each test loads a fresh module so the configured address and token do not leak between tests.
 async function freshApi() {
@@ -114,7 +117,7 @@ describe('signing out', () => {
   it('cancels the requests under way and those begun while the backend answers, and no later one', async () => {
     const api = await freshApi()
     const backend = slowBackend()
-    const chat = api.sendMessage('hello')
+    const chat = api.sendMessage(MESSAGE_ID, 'hello', notCancelled())
 
     const signedOut = api.signOut()
 
@@ -170,6 +173,46 @@ function withoutAny(real: typeof AbortSignal): typeof AbortSignal {
   })
 }
 
+describe('a chat request', () => {
+  it('carries the message under the ID that its caller made', async () => {
+    const api = await freshApi()
+    const fetchMock = stubFetch({ reply: 'Recorded two eggs.' })
+
+    const reply = await api.sendMessage(MESSAGE_ID, 'two eggs', notCancelled())
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe('/api/agent/chat')
+    expect(init.method).toBe('POST')
+    expect(JSON.parse(init.body as string)).toEqual({ messageId: MESSAGE_ID, message: 'two eggs' })
+    expect(reply).toMatchObject({ role: 'assistant', content: 'Recorded two eggs.' })
+  })
+
+  // The page cancels a request that still waits when the user comes back to it
+  // (tests/app/ChatCutOff.test.tsx). The backend finishes the run all the same.
+  it('is reported as cut off when its caller cancels it', async () => {
+    const api = await freshApi()
+    // A backend that never answers. The request ends when its signal cancels it, as in a browser.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (_url: string, init: RequestInit) =>
+          new Promise<Response>((_, reject) => {
+            init.signal!.addEventListener('abort', () => reject(init.signal!.reason as Error))
+          }),
+      ),
+    )
+    const caller = new AbortController()
+    const chat = api.sendMessage(MESSAGE_ID, 'two eggs', caller.signal)
+
+    // A browser makes this reason by itself when a request is cancelled. In the test environment
+    // the reason that an AbortController makes is not an instance of the page's DOMException, so
+    // the test names the reason.
+    caller.abort(new DOMException('The request was cancelled', 'AbortError'))
+
+    await expect(chat).rejects.toBeInstanceOf(api.ChatCutOffError)
+  })
+})
+
 describe('a chat whose connection fails', () => {
   // The page then reads the server's state again and does not take the message for unsent
   // (tests/app/ChatCutOff.test.tsx).
@@ -181,7 +224,7 @@ describe('a chat whose connection fails', () => {
         throw new TypeError('Failed to fetch')
       }),
     )
-    await expect(api.sendMessage('hello')).rejects.toBeInstanceOf(api.ChatCutOffError)
+    await expect(api.sendMessage(MESSAGE_ID, 'hello', notCancelled())).rejects.toBeInstanceOf(api.ChatCutOffError)
 
     // The answer's status and headers arrived, and its body did not.
     const brokenBody = new ReadableStream({
@@ -191,14 +234,14 @@ describe('a chat whose connection fails', () => {
       'fetch',
       vi.fn(async () => new Response(brokenBody, { status: 200 })),
     )
-    await expect(api.sendMessage('hello')).rejects.toBeInstanceOf(api.ChatCutOffError)
+    await expect(api.sendMessage(MESSAGE_ID, 'hello', notCancelled())).rejects.toBeInstanceOf(api.ChatCutOffError)
   })
 
   it('is kept apart from a refusal by the backend, which keeps its status and message', async () => {
     const api = await freshApi()
     stubFetch({ error: 'OpenAI API key is empty; chat is unavailable' }, 400)
 
-    await expect(api.sendMessage('hello')).rejects.toMatchObject({
+    await expect(api.sendMessage(MESSAGE_ID, 'hello', notCancelled())).rejects.toMatchObject({
       name: 'ApiError',
       status: 400,
       message: 'OpenAI API key is empty; chat is unavailable',

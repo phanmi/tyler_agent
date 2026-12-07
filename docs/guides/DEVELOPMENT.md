@@ -174,7 +174,7 @@ tyler_agent/
 │  ├─ scripts/                    # Development launcher and version synchronization
 │  ├─ public/                     # Home-screen manifest and icons, copied into the build as they are
 │  ├─ src/components/
-│  │  ├─ chat/                   # MessageBubble, MessageInput, and the reload after a cut-off chat
+│  │  ├─ chat/                   # MessageBubble, MessageInput, the message under way, the reload after a cut-off chat
 │  │  ├─ food/                   # FoodCalendar
 │  │  ├─ workout/                # WorkoutPage
 │  │  ├─ settings/               # SettingsPage, UserInfoForm, provider/key/model forms, their hooks
@@ -201,14 +201,16 @@ tyler_agent/
 
 **The home screen.** `frontend/public/` holds `manifest.webmanifest` and the icons, and `index.html` links them. The manifest makes Tyler a standalone, upright app with its own name. `icons/icon.svg` is the drawing. The PNG files are that drawing at the sizes a phone asks for. The full-bleed ones, for a launcher that cuts its own shape and for an iPhone, are the same drawing with square corners.
 
-**A chat that is cut off.** When a chat request ends without an answer, `sendMessage` throws `ChatCutOffError`. Either the connection failed, or signing out cancelled the request. That says nothing about the message: the backend finishes a run whose request was dropped, and saves it. So `App` shows no error that would invite sending the message again. `useCutOffRecovery` reads the conversation and the day's food records from the server again, as soon as the page is visible. The read waits on the server until the run has ended, because chat and history share one queue there. It waits for 30 seconds at most, and a run that takes longer makes the read fail. The composer stays closed until the read has succeeded. A failed read is tried again when the user comes back to the page, when the browser reports the network back, or on **Try again**.
+**One ID for each message.** `useMessageUnderWay` sends each message under an ID of its own, new for each press of Send. The backend runs a message once for each ID. So a chat request that the browser sends a second time by itself, when its connection breaks, starts no second run.
+
+**A chat that is cut off.** When a chat request ends without an answer, `sendMessage` throws `ChatCutOffError`. Either the connection failed, or the request was cancelled. Signing out cancels it, and so does `useMessageUnderWay` when the user comes back to the page while the request still waits. Without that, a request that neither fails nor is answered would leave the screen at "Thinking..." for ever, as on a phone that put the page to sleep. A cut-off request says nothing about the message: the backend finishes a run whose request was dropped, and saves it. So `App` shows no error that would invite sending the message again. `useCutOffRecovery` reads the conversation and the day's food records from the server again, as soon as the page is visible. The read waits on the server until the run has ended, because chat and history share one queue there. It waits for 30 seconds at most, and a run that takes longer makes the read fail. The composer stays closed until the read has succeeded. A failed read is tried again when the user comes back to the page, when the browser reports the network back, or on **Try again**.
 
 After that read, `App` guesses what became of the message from the text of the conversation (`cutOffOutcome.ts`). The backend saves a message together with its answer. When the conversation ends with the message's words and an answer, `App` takes the message for answered. When it does not, `App` takes the message for unanswered, puts the text back into the composer and says so. This is a guess and not what the server says about that one message, and it goes wrong in both directions. [#133](https://github.com/phanmi/tyler_agent/issues/133) is for replacing it.
 
 - **A meal can be recorded twice.** A run that saved a meal and then failed leaves no exchange. The message is given back, and sending it again saves the meal a second time.
 - **A message can be lost.** A message with the same words as the one before it looks answered when it never arrived, and is not given back.
 
-Three more cases are not covered. A browser that sends the chat request a second time by itself, and a chat request that never ends, which leaves the screen at "Thinking...", are [#132](https://github.com/phanmi/tyler_agent/issues/132). A message that was given back can show in the composer again after a visit to another screen, which is [#134](https://github.com/phanmi/tyler_agent/issues/134).
+One more case is not covered. A message that was given back can show in the composer again after a visit to another screen, which is [#134](https://github.com/phanmi/tyler_agent/issues/134).
 
 CSS lives in `frontend/src/styles/`: `tokens.css` defines shared design values; `theme.css` supplies base and component styles; `layout.css` arranges the application shell; `chat.css` and `workout.css` style their respective pages, `settings.css` the provider settings card, and `session.css` the token screen and the sign-out card.
 

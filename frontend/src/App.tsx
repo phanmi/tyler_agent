@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ChatCutOffError, clearChatHistory, loadChatHistory, sendMessage } from './api'
+import { ChatCutOffError, clearChatHistory, loadChatHistory } from './api'
 import type { Message } from './types'
 import FoodCalendar from './components/food/FoodCalendar'
 import { cutOffNotice, endsWithAnswerTo } from './components/chat/cutOffOutcome'
 import MessageBubble from './components/chat/MessageBubble'
 import MessageInput from './components/chat/MessageInput'
 import { useCutOffRecovery } from './components/chat/useCutOffRecovery'
+import { useMessageUnderWay } from './components/chat/useMessageUnderWay'
 import SettingsPage from './components/settings/SettingsPage'
 import { findProvider, useLlmSettings } from './components/settings/useLlmSettings'
 import { isPhoneLayout } from './components/layout/phoneLayout'
@@ -51,8 +52,9 @@ export default function App({ onSignOut }: AppProps) {
   // again when it goes up.
   const [recordsReloads, setRecordsReloads] = useState(0)
 
-  // The message whose request was cut off. It is set before each recovery starts.
-  const cutOffText = useRef('')
+  // The message that was sent last, with its ID. Its request is cancelled when the user comes
+  // back to the page while it still waits, and the chat then counts as cut off.
+  const { send: sendUnderWay, latest: latestMessage } = useMessageUnderWay()
   // returnedDraft: a message that a cut-off chat left unanswered, given back to the composer.
   // `returns` is the composer's key, so a new value mounts a composer whose draft starts as
   // `text`. The composer is closed from sending until the reload has ended, so the draft that
@@ -63,13 +65,14 @@ export default function App({ onSignOut }: AppProps) {
   // screen takes the conversation and the day's records from the server again. A message that
   // the server's conversation shows as unanswered goes back into the composer.
   const reloadAfterCutOff = useCallback(async () => {
+    // The message whose request was cut off: the composer is closed until it is settled.
+    const { text } = latestMessage()
     const history = await loadChatHistory()
-    const text = cutOffText.current
     const answered = endsWithAnswerTo(history, text)
     setMessages([...history, cutOffNotice(answered)])
     if (!answered) setReturnedDraft((draft) => ({ text, returns: draft.returns + 1 }))
     setRecordsReloads((count) => count + 1)
-  }, [])
+  }, [latestMessage])
   const { phase: recoveryPhase, recover: recoverFromCutOff } = useCutOffRecovery(reloadAfterCutOff)
 
   // Anchor at the end of the message list for automatic scrolling.
@@ -133,7 +136,7 @@ export default function App({ onSignOut }: AppProps) {
 
       setIsLoading(true)
       try {
-        const reply = await sendMessage(text)
+        const reply = await sendUnderWay(text)
         setMessages((prev) => [...prev, reply])
         // The run behind the answer may have recorded a meal.
         setRecordsReloads((count) => count + 1)
@@ -141,7 +144,6 @@ export default function App({ onSignOut }: AppProps) {
         // Whether the server got the message is unknown, so no error is shown that would invite
         // the user to send it again. The screen is brought back in line with the server instead.
         if (err instanceof ChatCutOffError) {
-          cutOffText.current = text
           recoverFromCutOff()
           return
         }
@@ -157,7 +159,7 @@ export default function App({ onSignOut }: AppProps) {
         setIsLoading(false)
       }
     },
-    [missingKeyProvider, recoverFromCutOff],
+    [missingKeyProvider, recoverFromCutOff, sendUnderWay],
   )
 
   // Clear saved and displayed history; show an assistant error message on failure.
