@@ -39,6 +39,11 @@ This tracker covers issue #123: running the frontend on iPhone and Android as a 
 | D25 | 2026-12-06 | The rollback of D24 brings the backend back first and the page last. The previous web folder is the only sign that a deployment was cut off, so it stays where it is until the backend step has ended, and a rollback that is cut off too is done again by the next deployment. This changes the order of D24. It is option A of the [finding on D24's fix](#2026-12-06-pr-c-the-sign-of-a-cut-off-deployment-stays-until-the-backend-is-back), decided in the same words once more. |
 | D26 | 2026-12-06 | The rollback of D24 waits for a backend of the image from before that already runs, as it waits for one that it started. It starts the image again when that backend does not answer. It is option A of the [finding on D25's fix](#2026-12-06-pr-c-the-recovery-waits-for-a-backend-that-already-runs), decided in the same words again. |
 | D27 | 2026-12-06 | A deployment that was cut off is finished by running the deployment again. Until then the host stays as it was left, and nothing on the host mends it by itself. The workflow that failed is the sign, and the next deployment first rolls back the one that was cut off (D23 to D26). This is the designed behaviour, and no follow-up issue comes out of PR C. It is option B of [the question of the follow-up issue](#2026-12-06-pr-c-a-deployment-that-was-cut-off-is-finished-by-the-next-one), decided in the word "B". |
+| D28 | 2026-12-07 | The [design for PR D](#pr-d) stands as it was proposed. The maintainer decided its four questions as A (D29 to D32) and had the design committed, in the words "A for all four, commit and push the design". The agent takes these words for the design's approval, and not for the start of step 20. The [execution record](#2026-12-07-pr-d-the-four-questions-are-decided) says why. |
+| D29 | 2026-12-07 | The backend keeps what it knows about a chat message in memory, for the newest 100 messages, and not over a restart. The number is the agent's, and the maintainer did not change it. That is option A of [Q5](#q5-to-q8-decided-as-d29-to-d32). |
+| D30 | 2026-12-07 | Whether a failed run may have saved something is taken from the session's ledger, for every way a run can end. That is option A of [Q6](#q5-to-q8-decided-as-d29-to-d32). |
+| D31 | 2026-12-07 | `App` forgets a given-back message once the message field has it. A draft is lost when the user leaves Chat, as before. That is option A of [Q7](#q5-to-q8-decided-as-d29-to-d32). |
+| D32 | 2026-12-07 | A chat request that arrives after the backend said that it does not know the message stays possible, and runs. That is option A of [Q8](#q5-to-q8-decided-as-d29-to-d32). |
 
 ### Points in #123 the maintainer has not confirmed
 
@@ -54,6 +59,33 @@ This tracker covers issue #123: running the frontend on iPhone and Android as a 
 ### Waiting for a decision
 
 Nothing is waiting.
+
+### Q5 to Q8, decided as D29 to D32
+
+The four questions of [the design for PR D](#pr-d). The maintainer chose A for each on 2026-12-07, in the words "A for all four, commit and push the design". The maintainer was asked them as Q1 to Q4 of that design. The plan had a Q1 to Q4 already, so they are numbered on from there.
+
+**Q5. Where the backend keeps what it knows about a message.**
+
+- **A. In memory (chosen),** as answer 3 of the design says. After a restart the page is told that the backend cannot tell, and warns (the fifth row of answer 5's table).
+  - A restart between a message and the page's question takes a deployment or a crash while a phone's page waits. The page then warns and does not guess.
+- **B. On disk too:** a table in the SQLite database, through a new DAO. The backend then knows after a restart as well.
+  - An entry that is still running when the backend starts belongs to a run that the stop ended, and counts as failed with something maybe saved. The fifth row and `remembersForMs` go.
+  - It costs a DAO with its SQL and schema, their tests, and two writes for each chat.
+
+**Q6. What `saved` is taken from.**
+
+- **A. The session's ledger (chosen),** for every way a run can end. `PythonWorker` gets the one method of answer 7. The ledger is there, and it is exact.
+- **B. Whether the run started.** Every failed run that started counts as "something may be saved", and `PythonWorker` is not touched. A run that failed at the provider before any tool ran then warns about the Calendar too, and its message is not given back.
+
+**Q7. Who has the given-back text (#134).** The two ways are the issue's.
+
+- **A. `App` forgets the text once the composer has it (chosen),** as answer 6 says. A draft is lost when the user leaves Chat, as today.
+- **B. `App` owns the draft.** A draft then survives leaving Chat, given back or typed, which is a change that #134 does not ask for.
+
+**Q8. A chat request that arrives after the backend said "unknown".**
+
+- **A. It stays possible (chosen),** as answer 5 says. The page cancels its request before it asks, so the browser sends it no more. What is left is a request that was on its way already and that the question overtakes.
+- **B. The backend refuses it.** It makes an entry for an ID that it was asked about and did not know, and refuses a chat request that comes with that ID later. The question then changes something on the server, so it becomes a `POST`. "Did not reach the server" then also means that the message will not run.
 
 ### Q2 to Q4, decided as D19 to D21
 
@@ -222,13 +254,109 @@ It changes what a deploy ships. The design below was written in step 16, and the
 
 ### PR D
 
-It changes what the chat request holds. #132 has a candidate: the page sends a random ID with each message, and the backend remembers the IDs it has run. The design answers:
+It changes what the chat request holds, and adds one request beside it. The design below was written in step 19. Its four questions were decided as it proposed on 2026-12-07 ([D29 to D32](#q5-to-q8-decided-as-d29-to-d32)), and it stands here as it was proposed (D28). The [execution record](#2026-12-06-pr-d-step-19-the-design) says what in it is the agent's reading.
 
-- What a request gets that arrives a second time, also while the first run is still going.
-- How long the backend remembers an ID, and whether over a restart.
-- Whether the desktop app sends the ID too. It uses the same request.
-- How the page asks what became of one message, and what the backend can answer: not known, still running, answered, or failed after it saved something.
-- What the page does with that when the user comes back to a chat request that is still waiting (#132), and after a cut-off chat (#133).
+**How it is today.**
+
+- **The chat request** is `POST /api/agent/chat` with `{ "message": "..." }`. Nothing in it tells a repeat from a new message, so the backend runs every request that arrives.
+- **A run saves its exchange only when it succeeded.** A failed run leaves nothing in the conversation, also when it saved a meal first.
+- **After a cut-off chat the page reads the conversation.** It takes the message for answered when the conversation ends with the message's words and an answer. So it cannot tell a message that never arrived from one whose run failed, and the same words sent twice in a row look like one message.
+- **Java already knows what a run saved.** The session's ledger holds it for every run: nothing, something, or a write whose end is not known. One error text reads it today, the one of `MODEL_ANSWER_UNUSABLE`.
+
+**1. What the chat request holds, and who sends it.**
+
+- **The request becomes `{ "messageId": "...", "message": "..." }`.** The page makes the ID when the user presses Send, with `crypto.getRandomValues`: 32 lowercase hexadecimal characters, the form of the worker's session ID. One press of Send is one ID. A message that was given back and is sent again is a new press, and gets a new ID.
+- **The desktop app sends it too.** It uses the same `sendMessage`. So the backend has one way only: a request without an ID, or with one of another form, gets 400 and the name of the field, and no message runs without an ID. Such a request could come from a page that was loaded before this PR was deployed and is still open. The server is not switched on yet (D15), and the desktop app carries its own page.
+- **The check goes into a validator.** `ChatRequestValidator`, beside `FoodValidator`, holds it together with the blank-message check that the controller has today.
+- **The ID stays in Java.** The worker protocol, `contracts/agent/` and Python do not change.
+
+**2. What a request gets that arrives a second time.**
+
+- **The backend keeps one entry for each ID.** An entry is *running*, *answered* with the reply, or *failed* with the failure and with what the run saved. It changes once, from running to one of the other two.
+- **The first request with an ID makes the entry and runs the message,** through the conversation lane as today.
+- **A request whose ID has an entry starts no run.** It waits until the entry is no longer running, and then gets what the first request got: the same reply, or the same error with the same status. That is so while the first run waits in the queue, while it runs, and after it has ended.
+- **A failed entry stays failed.** A message that failed because the provider has no key fails again under the same ID. The user's next press of Send has a new ID, and runs.
+- **The entry is looked up before the queue.** So a repeat takes no place in the queue, and cannot be refused with `WORKER_BUSY` while the first run goes on.
+- **The backend does not compare the words.** Only a client that uses an ID twice could send other words with it, and the page makes a new ID for each press.
+
+**3. How long an entry is kept, and whether over a restart (D29).**
+
+- **In memory, the newest 100.** When a new entry would be the 101st, the oldest one that has ended is dropped. One that is still running is never dropped. The number is a named constant and the maintainer's to set. It has to be larger than the number of messages that arrive while one page waits for its answer.
+- **Not over a restart.** A backend that starts knows no ID.
+- **The backend says how far back its memory goes.** When it has no entry for an ID, its answer to the page's question (answer 4) says for how long it has kept every message it got: since it started, or since the entry that it dropped last was made. A page that sent its message inside that time knows that the message never arrived. A page that sent it before knows only that the backend cannot tell.
+- **On the desktop** the page and the backend start and stop together, so a page never asks a backend that started after it.
+
+**4. How the page asks what became of a message.**
+
+- **`GET /api/agent/chat/{messageId}`.** It never starts a run. It does not go through the conversation lane, so it waits behind no other message and takes no place in the queue.
+- **It has three answers,** each with status 200:
+
+  | Answer | When |
+  |---|---|
+  | `{ "state": "answered", "reply": "..." }` | The run ended with an answer, and the exchange is saved. |
+  | `{ "state": "failed", "saved": true }`, or `false` | The run ended without an answer, or the message failed before its run started. `saved` says whether something may be saved. |
+  | `{ "state": "unknown", "remembersForMs": ... }` | The backend has no entry for this ID. |
+
+- **For a message that still runs, the request waits** until the run has ended, and then gives one of the first two answers. So "still running" is not an answer that the page gets. The page needs the end of the run, and it has no timer that could ask again: `useCutOffRecovery` asks only when the user looks at the page. The wait is bounded as the chat request's is, by the wait in the queue and the run's time limit.
+- **`saved` is Java's own record (D30).** It comes from the session's ledger for that run, which picks the text of `MODEL_ANSWER_UNUSABLE` already. It is true when a write was confirmed, and when the end of a write is not known. `PythonWorker` gives it out for a run however it ended: by a failure from the worker, by a time limit, or by the loss of the worker. A message that failed before its run started saved nothing: no key, a full queue, or a wait in the queue that ran out.
+- **Anything else is no answer.** A status other than 200, or a body of another form, comes from a proxy or from a backend that is down. The page then knows nothing new, and asks again later.
+
+**5. What the page does.** Both cases go one way.
+
+- **A cut-off chat (#133).** The chat request ended without an answer of the backend's. Today that is a connection that failed, or a request that signing out cancelled. New: an answer that is not the backend's own counts too, such as a 502 or a 504 from a proxy. Every error of the backend carries its JSON error text, also the token filter's 401, and a proxy's error does not.
+- **Coming back to a request that still waits (#132).** When the page is shown again while a chat request waits, the page cancels that request, which makes it a cut-off chat. The backend does not notice a dropped request and finishes the run, as [step 13](#2026-12-01-pr-b-steps-10-to-13) showed. The page cancels first and asks afterwards, so the browser cannot send the request again by itself once the page has its answer.
+- **Then the page asks,** with the request of answer 4, as soon as it is visible. The message field stays closed until the answer is there, as today.
+
+  | The backend says | What the page does |
+  |---|---|
+  | answered | Shows the reply, as if the request had not been cut off, and reads the day's records again. |
+  | failed, and something may be saved | Says that Tyler could not finish the message, and that some of it may already be saved: check the Calendar before sending it again. The message stays in the conversation on the screen and is not put back in the field. Reads the day's records again. |
+  | failed, and nothing was saved | Says that Tyler could not finish the message and that nothing of it was saved. Puts it back in the field: sending it again cannot save anything twice. |
+  | unknown, and the message was sent inside the backend's memory | Says that the message did not reach the server. Puts it back in the field. |
+  | unknown, and the message was sent before the backend's memory | Reads the conversation and the day's records again, as after every cut-off chat today. Says that the server cannot tell what became of the message, and to check the conversation and the Calendar before sending it again. Puts it back in the field. |
+  | no answer | Stays as after a reload that failed today: says so, offers "Try again", and asks again when the page is shown or the network is back. Nothing is given back. |
+
+- **What goes:** `endsWithAnswerTo`, the guess from the text of the conversation. The conversation is read again only in the fifth row.
+- **A chat that is answered while the page is away** is not touched: no request waits when the page is shown again.
+- **What stays possible (D32):** a chat request that is still on its way when the backend answers "unknown", and arrives after that. It runs, and the page has given the message back. For that the request that was sent first has to reach the backend last.
+
+**6. A given-back message is shown once (#134, D31).** `App` forgets the text as soon as the composer has started with it. A composer that is mounted later starts empty, as it does for every draft today.
+
+**7. The classes, and what grows with the next feature.**
+
+- **Backend:**
+  - **`ChatMessageRuns`,** with its interface, is the one new class with state. It holds the entries of answer 2 and the limit of answer 3, and its comment says how an entry changes. `PythonAgentService` runs a message through it, and writes on the entry what the run saved, on the lane's thread, before the next run can start. `AgentController` reads an entry from it for the request of answer 4.
+  - **`IAgentService.ask`** takes the ID beside the message.
+  - **`ChatRequestValidator`** of answer 1.
+  - **`PythonWorker`** gets one method: what the ledger holds for the run that just ended (D30).
+- **Page:**
+  - **`api.ts`:** `sendMessage` takes the ID and a signal, and a new function asks what became of a message.
+  - **`cutOffOutcome.ts`** loses the guess. It gets the table of answer 5 as one function: from the backend's answer, and from how long ago the message was sent, to what the page does.
+  - **`useCutOffRecovery`** stays as it is. What it runs changes from reading the conversation to asking about the message.
+  - **A new hook in `components/chat/`** holds the message that is under way: its ID, its words, when it was sent, and the handle that cancels its request. So `App` does not grow.
+- **What grows with the next feature:** nothing. An entry holds an ID, a state, a reply, a failure and what was saved. It names no tool, no provider and no operation, so the 50th tool adds no line here. Which operations save something stays where it is decided today, in the session's ledger. A new kind of failure adds nothing either: a repeat gets the failure that the first request got, whatever it is.
+- **Not covered:** a second endpoint that needs the same guard, and more than one backend on one data volume, which the [deployment guide](../deployment/CLOUD_DEPLOYMENT.md#operating-rules) rules out.
+
+**8. How it is checked.**
+
+- **Backend, over HTTP with the real application and the real worker,** in `AgentPersistenceIntegrationTest`:
+  - the same request twice, the second after the first run has ended: one run, one exchange, one food record, and the same reply for both;
+  - the same request twice, the second while the first run is held: the same;
+  - the same words under two IDs: two runs;
+  - the question about a run that is held waits, and then gives the reply;
+  - a run that saved a meal and then failed: the question says failed and saved, and the repeat gets the first request's error;
+  - an ID that was never sent: unknown.
+- **Backend, class by class:** `ChatMessageRuns` (two threads with one ID make one run, the oldest ended entry is dropped and a running one is not, how far back the memory goes), `ChatRequestValidator`, the forms of the controller's requests and answers, and `PythonWorker`'s record for a run that ends by a failure, by a time limit and by the loss of the worker.
+- **Page, as UI tests:**
+  - a chat request that never ends, with the page taken away and brought back: the page ends with the backend's answer and an open message field. A chat that is answered in the usual way while the page is away is shown as usual;
+  - each row of the table of answer 5;
+  - the same words twice in a row, of which the second never arrived: the user gets it back;
+  - a 502 without the backend's error text as the answer to the chat request: the page asks, and shows no error;
+  - a question that gets no answer, and in the fifth row a conversation that could not be read: nothing is given back;
+  - the test of #134.
+- **Each of these tests is shown to fail without what it checks.**
+- **Step 24** tries Chrome through Caddy, and the PR says what was seen. **The PC check** is made on the last commit.
+- **Documents:** the developer guide's table of endpoints and its paragraph on a cut-off chat, the messages in [Use Tyler on a phone](../guides/PHONE.md) and what it says about the guess, and the session guide's row for `PythonAgentService`.
 
 ## The PC check
 
@@ -1212,3 +1340,34 @@ The automated review of the head with D26's fix raised finding 4 of the entry be
 - **The review of the head with the held backend found no issues,** and CI passed on that head.
 - **#123's criterion:** as the agent reads D27, PR C leaves nothing of "A deploy ships the frontend and the backend together, and a rollback restores both" to a later PR. The tick in #123 is the maintainer's.
 - **Still not run:** anything on AWS, and part 1 of the PC check.
+
+### 2026-12-06 PR D: step 19, the design
+
+PR C is merged (#138). The automated review of its last commit found nothing, and CI passed on it. The [design for PR D](#pr-d) is written and waits for the maintainer's approval. No code is written.
+
+- **What was read for it:** the three issues, the chat's way through the backend (`AgentController`, `PythonAgentService`, `ConversationLane`, `PythonWorker`, `ProtocolSession`, `ProtocolFailures`, the exception handlers), the page's side (`api.ts`, `App.tsx`, `useCutOffRecovery`, `cutOffOutcome.ts`, `MessageInput`), the session guide, and of the two standards the rules that the issues name and the sections on services, exceptions, the worker and tests. The standards are read in full before the code is written.
+- **What the design proposes, in short:** the page sends a random ID with each message. The backend keeps an entry for each ID and runs an ID once, and a repeat gets what the first request got. A new request, `GET /api/agent/chat/{messageId}`, tells the page what became of one message, and waits while that message runs. After a cut-off chat, and when the user comes back to a request that still waits, the page asks with it and no longer reads the conversation for the answer.
+- **It has four questions,** which are under [Q5 to Q8](#q5-to-q8-decided-as-d29-to-d32) since they were decided: where the entries are kept (Q5), what `saved` is taken from (Q6), who has the given-back text (Q7), and a chat request that arrives after the backend said "unknown" (Q8). Each has a proposal.
+- **Where the design leaves the plan's draft:**
+  - The plan's question lists "still running" among the backend's answers. In the design the request waits for the run's end, so the page never gets that answer.
+  - The plan lists "not known" as one answer. The design splits it in two on the page, by whether the message was sent inside the backend's memory.
+- **The agent's reading, and not checked by a run:**
+  - That every error of the backend carries the JSON error text was read in the handlers and in the token filter. What Caddy sends with its own 502 and 504 was not looked at. Step 24 has Caddy running and can show it.
+  - That cancelling a request keeps Chrome from sending it again by itself is taken from how `fetch` is specified, and was not tried. Step 24 can show that too.
+  - The number 100 of answer 3 is the agent's, and the maintainer's to set.
+- **Found on the way, and not part of the three issues:** a chat that was not cut off and whose run failed after it saved something gets the usual text of its failure. Only `MODEL_ANSWER_UNUSABLE` has a text that warns. A run that passes its time limit, for example, ends as a `ProtocolException`, for which no handler is written, so the page shows "Internal server error. Please try again later", also when a meal was saved. This was read in the code and not tried. With Q6 decided as A the backend knows what such a run saved, and the text could warn. The design does not do that, because none of the three issues asks for it.
+
+### 2026-12-07 PR D: the four questions are decided
+
+- **The questions:** the design was put to the maintainer with its four questions. Each had two options, and the agent proposed A for each. The maintainer was asked them as Q1 to Q4. The plan had a Q1 to Q4 already, so they are [Q5 to Q8](#q5-to-q8-decided-as-d29-to-d32) in this record.
+- **Decided:** A for each (D29 to D32), in the words "A for all four, commit and push the design".
+- **The agent's reading of these words (D28):** they decide the four questions and have the design committed. The questions were all that the design left open, so the agent takes the words for the design's approval too. They do not name step 20, so no code is written until the maintainer says so.
+- **What the maintainer was told with the questions, and did not change:**
+  - the number 100 of answer 3, which the agent named as its own;
+  - that the backend refuses a chat request without an ID;
+  - that the page's question waits while the message runs.
+- **Found on the way:** the failure texts that do not warn after a save, of the entry before this one, were put to the maintainer with the questions, to be taken into PR D on the maintainer's word. The answer names the four questions only. So PR D leaves those texts as they are, and the agent opened no issue for them.
+- **What was changed:** this record only. The questions moved from the end of the design to the decisions, with the chosen option marked, and the design names the decisions where it named the questions.
+- **Still not checked by a run:** what Caddy sends with its own 502 and 504, and that Chrome does not send a cancelled request again. Step 24 can show both.
+
+Step 20 is next. It waits for the maintainer's word.
