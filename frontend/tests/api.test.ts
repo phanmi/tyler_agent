@@ -279,7 +279,7 @@ describe('the question what became of a chat message', () => {
     const api = await freshApi()
     const fetchMock = stubFetch(answer)
 
-    const outcome = await api.loadMessageOutcome(MESSAGE_ID)
+    const outcome = await api.loadMessageOutcome(MESSAGE_ID, notCancelled())
 
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
     expect(url).toBe(`/api/agent/chat/${MESSAGE_ID}`)
@@ -294,7 +294,10 @@ describe('the question what became of a chat message', () => {
     const api = await freshApi()
     answerWith('', 502)
 
-    await expect(api.loadMessageOutcome(MESSAGE_ID)).rejects.toMatchObject({ name: 'ApiError', status: 502 })
+    await expect(api.loadMessageOutcome(MESSAGE_ID, notCancelled())).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 502,
+    })
   })
 
   it.each([
@@ -307,7 +310,9 @@ describe('the question what became of a chat message', () => {
     const api = await freshApi()
     answerWith(body)
 
-    await expect(api.loadMessageOutcome(MESSAGE_ID)).rejects.toThrow('Invalid message outcome from the backend')
+    await expect(api.loadMessageOutcome(MESSAGE_ID, notCancelled())).rejects.toThrow(
+      'Invalid message outcome from the backend',
+    )
   })
 })
 

@@ -78,7 +78,8 @@ export function configureApiBaseUrl(baseUrl: string, token: string): void {
 // A signal that aborts when either of two does, with that one's reason. AbortSignal.any does
 // this where the browser has it, which is from Safari 17.4 and Chrome 116. An older browser gets
 // a controller of the request's own, and each signal aborts it. A listener stays on a signal
-// that never aborts. The load of the provider settings and the chat request come this way.
+// that never aborts. The load of the provider settings, the chat request and the question what
+// became of a message come this way.
 function abortedByEither(first: AbortSignal, second: AbortSignal): AbortSignal {
   if (typeof AbortSignal.any === 'function') return AbortSignal.any([first, second])
   const either = new AbortController()
@@ -244,8 +245,9 @@ function parseMessageOutcome(value: unknown): MessageOutcome {
 // answer waits until the run has ended, so "still running" is no answer that comes back.
 // Anything but one of the backend's three answers fails: an error status, or a body of another
 // form, comes from a proxy or from a backend that is down, and says nothing about the message.
-export async function loadMessageOutcome(messageId: string): Promise<MessageOutcome> {
-  const res = await apiFetch(`/api/agent/chat/${encodeURIComponent(messageId)}`)
+// `signal` is the caller's way of cancelling a question that waits, to ask it anew.
+export async function loadMessageOutcome(messageId: string, signal: AbortSignal): Promise<MessageOutcome> {
+  const res = await apiFetch(`/api/agent/chat/${encodeURIComponent(messageId)}`, { signal })
   if (!res.ok) throw await apiError(res, 'Failed to ask what became of the message')
   return parseMessageOutcome(await res.json())
 }

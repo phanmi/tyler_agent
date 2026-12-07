@@ -46,6 +46,7 @@ This tracker covers issue #123: running the frontend on iPhone and Android as a 
 | D32 | 2026-12-07 | A chat request that arrives after the backend said that it does not know the message stays possible, and runs. That is option A of [Q8](#q5-to-q8-decided-as-d29-to-d32). |
 | D33 | 2026-12-07 | A write that Java refused keeps counting as one that may be saved. `saved` stays what the session's ledger holds (D30), and the ledger marks every write operation that failed as one whose end is not known. So the page warns about the Calendar for a message whose write a validator refused, where nothing was saved. It is option A of [the finding of step 20](#2026-12-07-pr-d-a-refused-write-still-counts-as-maybe-saved), decided in the words "A, commit and push step 20, then start step 21". |
 | D34 | 2026-12-07 | PR D resolves every open issue numbered 130 to 137: [#130](https://github.com/phanmi/tyler_agent/issues/130), [#132](https://github.com/phanmi/tyler_agent/issues/132), [#133](https://github.com/phanmi/tyler_agent/issues/133), [#134](https://github.com/phanmi/tyler_agent/issues/134), [#136](https://github.com/phanmi/tyler_agent/issues/136) and [#137](https://github.com/phanmi/tyler_agent/issues/137). The numbers 131 and 135 are merged PRs of this work. This widens D17 by #130, #136 and #137, and it takes the place of the small PR of its own that #136 was to get. The maintainer set it in the words "I want to make a requirement where all issues from 130 to 137 needs to be resolved by this pr". The [execution record](#2026-12-07-pr-d-it-resolves-every-open-issue-from-130-to-137) says what follows, and what in it is the agent's reading. |
+| D35 | 2026-12-07 | A question about a message that still waits when the page is shown again is cancelled and asked anew. So `useCutOffRecovery` does not stay as it is, which changes answer 7 of the [design for PR D](#pr-d). It is option A of [Q9](#q9-decided-as-d35), decided in the words "A, commit and push step 22, then start step 23". |
 
 ### Points in #123 the maintainer has not confirmed
 
@@ -60,12 +61,16 @@ This tracker covers issue #123: running the frontend on iPhone and Android as a 
 
 ### Waiting for a decision
 
-**Q9. A question about a message that never ends.** [Step 22](#2026-12-07-pr-d-step-22-the-page-asks-what-became-of-a-cut-off-message) found it.
+Nothing is waiting.
+
+### Q9, decided as D35
+
+**Q9. A question about a message that never ends.** [Step 22](#2026-12-07-pr-d-step-22-the-page-asks-what-became-of-a-cut-off-message) found it. The maintainer chose A on 2026-12-07, in the words "A, commit and push step 22, then start step 23".
 
 - **How it happens:** the page asks what became of a message, and the question waits on the backend until the message's run has ended. The phone puts the page to sleep meanwhile, and leaves that request waiting for ever, as #132 fears for the chat request. Nothing ends it then: the screen stays at "Checking with the server what became of your message...", with a closed message field. Step 21 guards the chat request against this, and nothing guards the question.
 - **What is not new:** before step 22 the read of the conversation could be left waiting in the same way. It waited on the server for 30 seconds at most, and the question can wait as long as a run takes.
 - **What is not known:** whether a phone leaves a request waiting so at all ([Not known yet](#not-known-yet)).
-- **A. Cancel a question that still waits when the page is shown again, and ask anew,** as the page does with the chat request. Asking twice is safe, because the question starts no run. This changes `useCutOffRecovery`, which the [design](#pr-d) leaves as it is: a question that is under way becomes due again when the page is shown again, and the hook hands out a signal that cancels the request. The agent proposes this.
+- **A. Cancel a question that still waits when the page is shown again, and ask anew (chosen),** as the page does with the chat request. Asking twice is safe, because the question starts no run. This changes `useCutOffRecovery`, which the [design](#pr-d) leaves as it is: a question that is under way becomes due again when the page is shown again, and the hook hands out a signal that cancels the request. The agent proposed this.
 - **B. Leave it.** Closing Tyler and opening it again ends it. The screen then shows the server's conversation, and nothing says what became of the message.
 
 ### Q5 to Q8, decided as D29 to D32
@@ -1495,7 +1500,7 @@ The maintainer started the step with the words "commit and push step 21, then st
   - **An answer with status 200 that is no JSON** stays the error that it was. The agent knows of no proxy that answers a chat request so.
 - **What the user sees now** when coming back during a run that is doing well: the request is cancelled, the line "Checking with the server what became of your message..." stands until the run has ended, and then the reply is shown as usual. The desktop app's window may do the same when it is minimized and brought back during a run. That was not tried.
 - **Found on the way:**
-  - **A question that never ends** has nothing that ends it. It waits for the maintainer as [Q9](#waiting-for-a-decision).
+  - **A question that never ends** has nothing that ends it. It was put to the maintainer as [Q9](#q9-decided-as-d35) with the report of the step.
   - **The line of the second row names the Calendar only,** as the design does, and as the backend's own error does. `saved` is also true for a workout plan and for a file. The user guide names the place to look for each of the three.
   - **A test of signing out** had the page read the conversation again after a sign-out that failed (`SessionGate.test.tsx`). It now has the backend answer the question.
 - **How it was checked:**
@@ -1519,3 +1524,23 @@ The maintainer started the step with the words "commit and push step 21, then st
 - **Documents:** the developer guide has the three ways a chat is cut off and the table, and no longer the guess. The user guide's section on a lost connection has the new lines, and lost what it said about the guess and about #133.
 
 Step 23 is next.
+
+### 2026-12-07 PR D: a question that still waits is asked anew
+
+- **The finding** is the first one that [step 22](#2026-12-07-pr-d-step-22-the-page-asks-what-became-of-a-cut-off-message) found on the way: nothing ends a question about a message that a phone leaves waiting for ever.
+- **Decided:** A (D35), in the words "A, commit and push step 22, then start step 23". [Q9](#q9-decided-as-d35) has both options.
+- **How the agent read the words:** step 22 was committed and pushed as it stood, with Q9 still waiting. The change for A came after it, as a commit of its own. The agent takes the words for the commit and the push of that change too, because A is that change.
+- **What was built:**
+  - **`useCutOffRecovery`:** a reload that is under way becomes due again when the page is shown again. Each reload gets a signal, which is aborted once its outcome is no longer used. The hook's comment has the new change of phase.
+  - **`loadMessageOutcome`** takes that signal, so a question that waits is cancelled.
+  - **`App`** uses nothing that arrives after the signal was aborted.
+  - **Going away from the page cancels nothing.** The answer may still come while the page is away.
+- **What the agent chose:** the read of the conversation, in the fifth row of the table, gets no signal. A read that was abandoned changes nothing on the screen when it ends, and the new question reads the conversation anew.
+- **How it was checked:**
+  - **`npm run check`:** 170 UI tests in 14 files and the script tests passed, with the format, lint and type checks clean, and the build ran.
+  - **Two new tests.** With the page's own HTTP layer, a question that is never answered is cancelled when the page is shown again, and a second one is asked and answered (`ChatProxyAnswer.test.tsx`). A conversation that arrives late for the first question is not used (`ChatCutOff.test.tsx`).
+  - **Each was shown to fail without its code.** Six changes were made, one at a time, and taken back: the waiting question is not asked anew, it is asked anew when the page goes away, the reload is not told that it was abandoned, the question goes out without its caller's signal, `App` does not hand the signal on, the late conversation is used.
+  - **`pageBecomes`,** the tests' way of saying that the page went away or came back, moved into `tests/helpers/pageVisibility.ts`, for the two test files that use it.
+  - **The links** of the documents.
+- **Not checked:** a real phone. Whether a phone leaves a request waiting at all is still [not known](#not-known-yet).
+- **Documents:** the developer guide's paragraph on what became of the message.

@@ -64,18 +64,24 @@ export default function App({ onSignOut }: AppProps) {
   // After a cut-off chat the page asks the backend what became of that one message, and does
   // what the answer calls for (cutOffOutcome.ts). The question waits on the backend until the
   // message's run has ended. Without an answer to it nothing changes on the screen, and the
-  // recovery asks again later.
-  const settleCutOffMessage = useCallback(async () => {
-    // The message whose request was cut off: the composer is closed until it is settled.
-    const message = latestMessage()
-    const outcome = await loadMessageOutcome(message.id)
-    const settlement = settleCutOff(outcome, Date.now() - message.sentAt)
-    // Read before anything is shown, so a read that fails leaves the screen as it was.
-    const saved = settlement.conversationRead ? await loadChatHistory() : null
-    setMessages((onScreen) => [...(saved ?? onScreen), settlement.shown])
-    if (settlement.givenBack) setReturnedDraft((draft) => ({ text: message.text, returns: draft.returns + 1 }))
-    if (settlement.recordsRead) setRecordsReloads((count) => count + 1)
-  }, [latestMessage])
+  // recovery asks again later. `abandoned` aborts when the recovery has started the question
+  // anew: that cancels this one, and whatever still arrives for it is not used.
+  const settleCutOffMessage = useCallback(
+    async (abandoned: AbortSignal) => {
+      // The message whose request was cut off: the composer is closed until it is settled.
+      const message = latestMessage()
+      const outcome = await loadMessageOutcome(message.id, abandoned)
+      const settlement = settleCutOff(outcome, Date.now() - message.sentAt)
+      // Read before anything is shown, so a read that fails leaves the screen as it was.
+      const saved = settlement.conversationRead ? await loadChatHistory() : null
+      // The read of the conversation is not cancelled, so it can end after a new question began.
+      if (abandoned.aborted) return
+      setMessages((onScreen) => [...(saved ?? onScreen), settlement.shown])
+      if (settlement.givenBack) setReturnedDraft((draft) => ({ text: message.text, returns: draft.returns + 1 }))
+      if (settlement.recordsRead) setRecordsReloads((count) => count + 1)
+    },
+    [latestMessage],
+  )
   const { phase: recoveryPhase, recover: recoverFromCutOff } = useCutOffRecovery(settleCutOffMessage)
 
   // Anchor at the end of the message list for automatic scrolling.

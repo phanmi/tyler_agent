@@ -4,6 +4,7 @@ import * as api from '../../src/api'
 import App from '../../src/App'
 import type { Message } from '../../src/types'
 import { deferred } from '../helpers/deferred'
+import { pageBecomes, restorePageVisibility } from '../helpers/pageVisibility'
 
 // A chat request that ends without an answer of the backend's, as when a phone puts the page to
 // sleep. The backend may still have run the message. So the page asks the backend what became
@@ -62,14 +63,6 @@ async function openAppAndSend(text: string) {
   await send(text)
 }
 
-// jsdom's page is always visible, so a test says when the phone puts the page away.
-async function pageBecomes(state: DocumentVisibilityState) {
-  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
-  await act(async () => {
-    document.dispatchEvent(new Event('visibilitychange'))
-  })
-}
-
 beforeEach(() => {
   // jsdom has no layout, so it does not implement scrolling.
   Element.prototype.scrollIntoView = vi.fn()
@@ -84,8 +77,7 @@ afterEach(() => {
   vi.mocked(api.loadChatHistory).mockReset()
   vi.mocked(api.loadMessageOutcome).mockReset()
   vi.useRealTimers()
-  // Back to jsdom's own, visible page.
-  Reflect.deleteProperty(document, 'visibilityState')
+  restorePageVisibility()
 })
 
 it('shows the reply that the server has for the message, as if the chat had not been cut off', async () => {
@@ -95,7 +87,7 @@ it('shows the reply that the server has for the message, as if the chat had not 
 
   // The page asked about the one message that it sent, by the ID that it sent it under.
   expect(api.loadMessageOutcome).toHaveBeenCalledTimes(1)
-  expect(api.loadMessageOutcome).toHaveBeenCalledWith(sentId())
+  expect(api.loadMessageOutcome).toHaveBeenCalledWith(sentId(), expect.any(AbortSignal))
   expect(screen.getByText('Recorded two eggs.')).toBeTruthy()
   expect(screen.queryByText(/^Error:/)).toBeNull()
   expect(screen.queryByText(ABOUT_THE_MESSAGE)).toBeNull()
@@ -164,7 +156,7 @@ it('gives back a message that did not reach the server, also after one with the 
   expect(screen.getByText(NEVER_ARRIVED)).toBeTruthy()
   expect(composer().value).toBe('yes')
   expect(composer().disabled).toBe(false)
-  expect(api.loadMessageOutcome).toHaveBeenCalledWith(sentId())
+  expect(api.loadMessageOutcome).toHaveBeenCalledWith(sentId(), expect.any(AbortSignal))
   // Start-up only: the conversation is not asked.
   expect(api.loadChatHistory).toHaveBeenCalledTimes(1)
 })
@@ -217,6 +209,32 @@ it('gives nothing back when the server cannot tell and the conversation cannot b
   expect(composer().value).toBe('two eggs')
 })
 
+// The page asks anew when the user comes back while a question still waits
+// (ChatProxyAnswer.test.tsx). The read of the conversation is not cancelled with the question,
+// so it can end after that, for a question that the page no longer waits for.
+it('does not use a conversation that arrives for a question the page has asked anew', async () => {
+  const late = deferred<Message[]>()
+  vi.mocked(api.loadChatHistory).mockReturnValueOnce(late.promise).mockResolvedValueOnce(SAVED)
+  vi.mocked(api.loadMessageOutcome).mockResolvedValue({ state: 'unknown', remembersForMs: 0 })
+  await openAppAndSend('two eggs')
+  // Start-up, and the read for the first question, which still waits.
+  expect(api.loadChatHistory).toHaveBeenCalledTimes(2)
+
+  await pageBecomes('hidden')
+  await pageBecomes('visible')
+  expect(api.loadMessageOutcome).toHaveBeenCalledTimes(2)
+  expect(screen.getByText('Recorded two eggs.')).toBeTruthy()
+
+  await act(async () => {
+    late.resolve([])
+  })
+
+  // The conversation of the second question stays, with one line about the message.
+  expect(screen.getByText('Recorded two eggs.')).toBeTruthy()
+  expect(screen.getAllByText(CANNOT_TELL)).toHaveLength(1)
+  expect(composer().value).toBe('two eggs')
+})
+
 it('asks only when the user is back on the page, and keeps the composer closed meanwhile', async () => {
   vi.mocked(api.loadMessageOutcome).mockResolvedValue(ANSWERED)
   await pageBecomes('hidden')
@@ -264,7 +282,7 @@ it('settles a chat request that still waits when the user comes back to the page
   await pageBecomes('visible')
 
   expect(thinking()).toBeNull()
-  expect(api.loadMessageOutcome).toHaveBeenCalledWith(sentId())
+  expect(api.loadMessageOutcome).toHaveBeenCalledWith(sentId(), expect.any(AbortSignal))
   expect(screen.getByText(CHECKING)).toBeTruthy()
   expect(composer().disabled).toBe(true)
 

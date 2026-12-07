@@ -25,8 +25,16 @@ export interface CutOffRecovery {
  * the page is visible. It ends in idle, or in failed when `reload` rejects. A failed reload
  * becomes due again when the page is shown again, when the browser reports the network back, or
  * when `recover` is called. No timer starts one, so a page that nobody looks at sends nothing.
+ *
+ * A reload that is still under way when the page is shown again becomes due again too. Its
+ * request waits on the server for as long as a run takes, and a phone that put the page to
+ * sleep meanwhile can leave it waiting for ever. A new reload takes its place.
+ *
+ * `reload` gets a signal that is aborted once its outcome is no longer used: when another
+ * reload took its place, or on unmount. It cancels its request with the signal, and changes
+ * nothing on the screen after that.
  */
-export function useCutOffRecovery(reload: () => Promise<void>): CutOffRecovery {
+export function useCutOffRecovery(reload: (abandoned: AbortSignal) => Promise<void>): CutOffRecovery {
   const [phase, setPhase] = useState<RecoveryPhase>('idle')
   // The reload of the latest render, so a new one never restarts a reload that is under way.
   const latestReload = useRef(reload)
@@ -46,9 +54,11 @@ export function useCutOffRecovery(reload: () => Promise<void>): CutOffRecovery {
 
   useEffect(() => {
     if (phase !== 'loading') return
-    // Unmounting, or a call of `recover` while this reload runs, leaves its outcome unused.
+    // Unmounting, a call of `recover`, or the page being shown again while this reload runs
+    // leaves its outcome unused, and tells the reload so.
     let current = true
-    latestReload.current().then(
+    const abandoned = new AbortController()
+    latestReload.current(abandoned.signal).then(
       () => {
         if (current) setPhase('idle')
       },
@@ -56,8 +66,14 @@ export function useCutOffRecovery(reload: () => Promise<void>): CutOffRecovery {
         if (current) setPhase('failed')
       },
     )
+    const startAnewWhenShownAgain = () => {
+      if (document.visibilityState === 'visible') setPhase('due')
+    }
+    document.addEventListener('visibilitychange', startAnewWhenShownAgain)
     return () => {
       current = false
+      abandoned.abort()
+      document.removeEventListener('visibilitychange', startAnewWhenShownAgain)
     }
   }, [phase])
 
