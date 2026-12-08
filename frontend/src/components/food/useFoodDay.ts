@@ -35,7 +35,7 @@ const message = (error: unknown, fallback: string) => (error instanceof Error ? 
  *
  * `reloads` is the owner's count of the times the records may have changed without this hook
  * knowing, for example after a chat whose answer never arrived. The day is read again whenever
- * it goes up.
+ * it goes up. A confirmation that is open then stays open, with the target that it captured.
  */
 export function useFoodDay(reloads = 0) {
   const [visit, setVisit] = useState(() => visitOf(new Date()))
@@ -96,10 +96,13 @@ export function useFoodDay(reloads = 0) {
 
   const publishLocks = () => setLockedDates(new Set(locks.current))
 
+  // Deletes the target that the open confirmation captured. Whether the day is ready does not
+  // count here: the owner can ask for the day again behind the open dialog, and a confirm during
+  // that read still deletes what the dialog names. The day is read anew after the delete.
   const confirmDelete = async () => {
     const pending = pendingDelete
     setPendingDelete(null)
-    if (!pending || pending.visit !== visitRef.current || !ready || locks.current.has(pending.target.date)) return
+    if (!pending || pending.visit !== visitRef.current || locks.current.has(pending.target.date)) return
     const { target } = pending
     locks.current.add(target.date)
     publishLocks()

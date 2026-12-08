@@ -9,6 +9,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.Stream;
 
 /**
  * Rechecks the database and SQLite sidecar paths before each connection.
@@ -35,6 +36,15 @@ public final class SandboxedSqliteDataSource extends AbstractDataSource {
         validatePaths();
         delegate = new SQLiteDataSource();
         delegate.setUrl("jdbc:sqlite:" + databasePath);
+    }
+
+    /**
+     * The database file and the files that SQLite may write beside it, as paths of the same kind
+     * as {@code databaseFile}. A service that owns a database declares these as its own files.
+     */
+    public static List<String> filesOf(String databaseFile) {
+        return Stream.concat(Stream.of(databaseFile), SIDECARS.stream().map(suffix -> databaseFile + suffix))
+                .toList();
     }
 
     private static void requirePlainPath(String value) {

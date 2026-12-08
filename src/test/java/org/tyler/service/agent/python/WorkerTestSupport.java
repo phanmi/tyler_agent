@@ -40,6 +40,9 @@ public final class WorkerTestSupport {
 
     public static ObjectNode payload() { return (ObjectNode) fixture("run").path("payload"); }
 
+    /** A new chat message ID in the form that a chat request must carry: 32 lowercase hexadecimal characters. */
+    public static String messageId() { return java.util.UUID.randomUUID().toString().replace("-", ""); }
+
     public static void await(BooleanSupplier condition) throws InterruptedException {
         long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         while (!condition.getAsBoolean() && System.nanoTime() < end) Thread.sleep(10);

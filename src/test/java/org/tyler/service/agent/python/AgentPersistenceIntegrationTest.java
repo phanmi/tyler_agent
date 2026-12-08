@@ -17,6 +17,7 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.tyler.service.agent.python.PersistenceTestApplication.*;
 import static org.tyler.service.agent.python.WorkerTestSupport.await;
+import static org.tyler.service.agent.python.WorkerTestSupport.messageId;
 
 /** Full HTTP -> Python model loop -> Java services -> temporary SQLite/history integration. */
 class AgentPersistenceIntegrationTest {
@@ -32,6 +33,7 @@ class AgentPersistenceIntegrationTest {
                     .path("recorded").get(0);
             JsonNode first = app.get(FOOD_DATE).get(0);
             assertEquals(first.path("food"), output);
+            // The same words under another ID are another message, and run again.
             app.chat("food", 200);
             JsonNode records = app.get(FOOD_DATE);
             assertEquals(2, records.size());
@@ -124,20 +126,30 @@ class AgentPersistenceIntegrationTest {
         }
     }
 
+    /**
+     * The last column is what the backend tells about the failed message: whether its run may have
+     * saved something. That is the ledger's word, and the ledger takes every write operation that
+     * threw for a write whose end is not known, also when it saved nothing.
+     */
     @ParameterizedTest
-    @CsvSource({"negative_food,400,Invalid agent request", "invalid_date,400,Invalid agent request",
-            "missing_food,400,Invalid agent request", "second_food_negative,400,Invalid agent request",
-            "missing_plan,400,Invalid agent request",
-            "auth_failure,401,This API key is invalid or unavailable",
-            "provider_failure,500,Internal server error. Please try again later",
-            "unanswered_check,502,The model could not complete a required check. Please try again",
-            "file_failure,500,Failed to read file: Agent file read failed"})
-    void failuresKeepHttpClassificationAndDoNotSaveHistory(String scenario, int status, String message) throws Exception {
+    @CsvSource({"negative_food,400,Invalid agent request,true", "invalid_date,400,Invalid agent request,true",
+            "missing_food,400,Invalid agent request,true", "second_food_negative,400,Invalid agent request,true",
+            "missing_plan,400,Invalid agent request,true",
+            "auth_failure,401,This API key is invalid or unavailable,false",
+            "provider_failure,500,Internal server error. Please try again later,false",
+            "unanswered_check,502,The model could not complete a required check. Please try again,false",
+            "file_failure,500,Failed to read file: Agent file read failed,false"})
+    void failuresKeepHttpClassificationAndDoNotSaveHistory(String scenario, int status, String message,
+                                                           boolean maySaved) throws Exception {
         try (var app = new PersistenceTestApplication(workspace)) {
-            JsonNode error = app.chat(scenario, status);
+            String id = messageId();
+            JsonNode error = app.chat(id, scenario, status);
             assertEquals(message, error.path("error").asText());
             assertEquals(1, error.size());
             assertFalse(error.toString().contains("SYNTHETIC"));
+            assertEquals(failed(maySaved), app.outcome(id));
+            // The same request once more gets the failure of the first, with its status.
+            assertEquals(error, app.chat(id, scenario, status));
             assertTrue(app.get(HISTORY).isEmpty());
             assertTrue(app.get(FOOD_DATE).isEmpty());
             assertEquals(0, count(jdbc(app)));
@@ -150,9 +162,13 @@ class AgentPersistenceIntegrationTest {
     @Test
     void aCheckThatFailsAfterAnEarlierCallSavedWarnsBeforeTheMessageIsSentAgain() throws Exception {
         try (var app = new PersistenceTestApplication(workspace)) {
-            JsonNode error = app.chat("saved_then_unanswered_check", 502);
+            String id = messageId();
+            JsonNode error = app.chat(id, "saved_then_unanswered_check", 502);
             assertEquals("The model could not complete a required check. Some foods from this message may "
                     + "already be saved. Check the Calendar before sending it again", error.path("error").asText());
+            assertEquals(failed(true), app.outcome(id));
+            // The same request once more gets the same failure, and its food is not saved again.
+            assertEquals(error, app.chat(id, "saved_then_unanswered_check", 502));
             // The first recordFood call saved its food before the second call's date check failed.
             // History has no record of the message, so sending it again would save that food twice.
             assertEquals(1, app.get(FOOD_DATE).size());
@@ -190,10 +206,18 @@ class AgentPersistenceIntegrationTest {
         try (var app = new PersistenceTestApplication(workspace)) {
             var keys = app.context.getBean(IApiKeyService.class);
             keys.save("");
-            app.chat("food", 400);
-            assertEquals(0, app.gate.foodCalls.get());
+            String withoutKey = messageId();
+            JsonNode refused = app.chat(withoutKey, "food", 400);
+            assertEquals(failed(false), app.outcome(withoutKey));
             keys.save("SYNTHETIC_NEW_KEY");
-            app.chat("food_then_failure", 500);
+            // A failed message stays failed under its ID, also when it could run now.
+            assertEquals(refused, app.chat(withoutKey, "food", 400));
+            assertEquals(0, app.gate.foodCalls.get());
+            String savedThenFailed = messageId();
+            JsonNode error = app.chat(savedThenFailed, "food_then_failure", 500);
+            assertEquals(failed(true), app.outcome(savedThenFailed));
+            // The same request once more starts no run that would save the food a second time.
+            assertEquals(error, app.chat(savedThenFailed, "food_then_failure", 500));
             assertEquals(1, app.get(FOOD_DATE).size());
             assertEquals(1, app.gate.foodCalls.get());
             assertTrue(app.get(HISTORY).isEmpty());
@@ -208,7 +232,10 @@ class AgentPersistenceIntegrationTest {
         try (var app = new PersistenceTestApplication(workspace)) {
             Path history = workspace.resolve("chat-history.json");
             Files.createDirectory(history); // Real filesystem failure, not a mocked append exception.
-            app.chat("food", 500);
+            String id = messageId();
+            app.chat(id, "food", 500);
+            // The run completed and saved its food. Only its exchange could not be saved.
+            assertEquals(failed(true), app.outcome(id));
             assertEquals(1, app.gate.foodCalls.get());
             assertEquals(1, app.get(FOOD_DATE).size());
             Files.delete(history);
@@ -225,12 +252,15 @@ class AgentPersistenceIntegrationTest {
     void workerDeathBeforeWriteOrAfterCommitDoesNotReplay(String scenario, String barrier, int records) throws Exception {
         try (var app = new PersistenceTestApplication(workspace)) {
             app.gate.pauseAfter(barrier);
-            var response = app.chatAsync(scenario);
+            String id = messageId();
+            var response = app.chatAsync(id, scenario);
             assertTrue(app.gate.entered.await(10, TimeUnit.SECONDS));
             assertEquals(records, app.get(FOOD_DATE).size());
             long pid = app.worker.pid();
             ProcessHandle.of(pid).orElseThrow().destroyForcibly();
             body(response.get(10, TimeUnit.SECONDS), 500);
+            // The worker was lost under a read in one case, and under a write in the other.
+            assertEquals(failed(records == 1), app.outcome(id));
             await(() -> !ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false));
             app.gate.release.countDown();
             assertTrue(app.gate.returned.await(5, TimeUnit.SECONDS));
@@ -290,18 +320,82 @@ class AgentPersistenceIntegrationTest {
         }
     }
 
+    /**
+     * A browser can send a chat request a second time by itself when its connection breaks. The
+     * message runs once, and the request that arrives again gets the answer of the first.
+     */
+    @Test
+    void aChatRequestThatArrivesAgainAfterItsRunEndedStartsNoSecondRun() throws Exception {
+        try (var app = new PersistenceTestApplication(workspace)) {
+            String id = messageId();
+            JsonNode answer = app.chat(id, "food", 200);
+            assertEquals(answer, app.chat(id, "food", 200));
+            assertRanOnceAndSavedOneExchange(app);
+        }
+    }
+
+    @Test
+    void aChatRequestThatArrivesAgainWhileItsRunIsHeldStartsNoSecondRun() throws Exception {
+        try (var app = new PersistenceTestApplication(workspace)) {
+            String id = messageId();
+            app.gate.pauseAfter("food.insert_all");
+            var first = app.chatAsync(id, "food");
+            assertTrue(app.gate.entered.await(10, TimeUnit.SECONDS));
+            var again = app.chatAsync(id, "food");
+            await(() -> app.chatArrivals.get() == 2);
+            assertFalse(again.isDone());
+            app.gate.release.countDown();
+            JsonNode answer = body(first.get(10, TimeUnit.SECONDS), 200);
+            assertEquals(answer, body(again.get(10, TimeUnit.SECONDS), 200));
+            assertRanOnceAndSavedOneExchange(app);
+        }
+    }
+
+    /**
+     * What a page asks after its chat request was cut off. The question waits for a run that is
+     * still going and gives its answer. It starts no run, and it does not wait in the conversation
+     * lane: a question about another message is answered while the lane is busy.
+     */
+    @Test
+    void theQuestionAboutAMessageWaitsForItsRunAndAnotherIsAnsweredMeanwhile() throws Exception {
+        try (var app = new PersistenceTestApplication(workspace)) {
+            String id = messageId();
+            app.gate.pauseAfter("food.insert_all");
+            var chat = app.chatAsync(id, "food");
+            assertTrue(app.gate.entered.await(10, TimeUnit.SECONDS));
+            var question = app.getAsync(outcomePath(id));
+            await(() -> app.chatArrivals.get() == 2);
+            assertFalse(question.isDone());
+            JsonNode neverSent = app.outcome(messageId());
+            assertEquals("unknown", neverSent.path("state").asText());
+            assertTrue(neverSent.path("remembersForMs").isIntegralNumber(), neverSent.toString());
+            assertEquals(2, neverSent.size());
+            app.gate.release.countDown();
+            JsonNode answer = body(chat.get(10, TimeUnit.SECONDS), 200);
+            JsonNode told = body(question.get(10, TimeUnit.SECONDS), 200);
+            assertEquals(JSON.createObjectNode().put("state", "answered").set("reply", answer.path("reply")), told);
+            assertRanOnceAndSavedOneExchange(app);
+        }
+    }
+
     @Test
     void deadlineCancelsRemainingToolsAndLateCommitResultCannotContaminateNextRun() throws Exception {
         try (var app = new PersistenceTestApplication(workspace, "5s")) {
             app.gate.pauseAfter("food.insert_all");
-            var response = app.chatAsync("two_food");
+            String timedOut = messageId();
+            var response = app.chatAsync(timedOut, "two_food");
             assertTrue(app.gate.entered.await(10, TimeUnit.SECONDS));
             long pid = app.worker.pid();
             body(response.get(10, TimeUnit.SECONDS), 500);
+            // The time limit ended the run under a write whose end is not known yet.
+            assertEquals(failed(true), app.outcome(timedOut));
             assertEquals(1, app.get(FOOD_DATE).size());
             assertTrue(app.get(HISTORY).isEmpty());
-            // A new HTTP request is rejected while the old operation has not settled.
-            app.chat("food", 500);
+            // A new HTTP request is rejected while the old operation has not settled. Its run
+            // never started, so it saved nothing, whatever the run before it saved.
+            String rejected = messageId();
+            app.chat(rejected, "food", 500);
+            assertEquals(failed(false), app.outcome(rejected));
             assertEquals(1, app.gate.foodCalls.get());
             app.gate.release.countDown();
             assertTrue(app.gate.returned.await(5, TimeUnit.SECONDS));
@@ -369,6 +463,18 @@ class AgentPersistenceIntegrationTest {
     private static JsonNode reply(JsonNode response) throws Exception {
         assertEquals(1, response.size());
         return JSON.readTree(response.path("reply").asText());
+    }
+
+    /** What the backend tells about a message that failed. */
+    private static JsonNode failed(boolean maySaved) {
+        return JSON.createObjectNode().put("state", "failed").put("saved", maySaved);
+    }
+
+    /** One run of the "food" scenario: one call of the food service, one food record, one exchange. */
+    private static void assertRanOnceAndSavedOneExchange(PersistenceTestApplication app) throws Exception {
+        assertEquals(1, app.gate.foodCalls.get());
+        assertEquals(1, app.get(FOOD_DATE).size());
+        assertEquals(2, app.get(HISTORY).size());
     }
 
     private static JdbcTemplate jdbc(PersistenceTestApplication app) {

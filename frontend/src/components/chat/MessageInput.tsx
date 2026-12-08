@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 
 interface MessageInputProps {
@@ -10,16 +10,30 @@ interface MessageInputProps {
   // also closed while a cut-off chat is settled, and that is not Tyler thinking.
   thinking: boolean
   // The text that the draft starts with. It is read once, when the composer mounts: App mounts a
-  // new composer, by a new key, to give back a message that a cut-off chat left unanswered.
+  // new composer, by a new key, to give back a cut-off message that the server did not finish.
   initialText: string
+  // Called once the composer has started with `initialText`. From then on the draft is the
+  // composer's own, and App forgets the text, so that a composer which mounts later starts empty.
+  onInitialTextTaken: () => void
 }
 
 // Keep the draft text in local component state.
 // Its lifecycle is typing, sending, and clearing,
 // independent of the conversation history owned by App.
 // The composer owns the data used only by its input.
-export default function MessageInput({ onSend, disabled, thinking, initialText }: MessageInputProps) {
+export default function MessageInput({
+  onSend,
+  disabled,
+  thinking,
+  initialText,
+  onInitialTextTaken,
+}: MessageInputProps) {
   const [value, setValue] = useState(initialText)
+
+  // After the mount, and not during it: this changes App's state.
+  useEffect(() => {
+    onInitialTextTaken()
+  }, [onInitialTextTaken])
 
   // Submit nonblank text and clear the draft.
   const submit = () => {

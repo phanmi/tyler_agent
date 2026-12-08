@@ -7,6 +7,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
+import org.tyler.service.agent.IChatMessageRuns;
+import org.tyler.service.agent.python.ChatMessageRuns;
 import org.tyler.service.agent.python.ConversationLane;
 import org.tyler.service.agent.python.CoordinatedChatHistoryService;
 import org.tyler.service.agent.python.IOperationDispatcher;
@@ -21,7 +23,7 @@ import org.tyler.service.llm.ILlmSettingsService;
 import java.time.Duration;
 import java.util.List;
 
-/** Wires the Python worker, shared conversation lane, and Java-owned application services. */
+/** Wires the Python worker, shared conversation lane, chat message memory, and Java-owned application services. */
 @Configuration(proxyBeanMethods = false)
 @Import(OperationBridgeConfiguration.class)
 public class PythonAgentConfiguration {
@@ -51,11 +53,16 @@ public class PythonAgentConfiguration {
         return new CoordinatedChatHistoryService(history, lane);
     }
 
+    /** One for the application: the chat service writes to it, and the controller reads from it. */
+    @Bean
+    public ChatMessageRuns chatMessageRuns() { return new ChatMessageRuns(); }
+
     @Bean
     public PythonAgentService pythonAgentService(PythonWorker worker, ConversationLane lane,
                                                 ILlmSettingsService llmSettings, ILlmKeyService keys,
-                                                IChatHistoryService history, PythonAgentSettings settings) {
+                                                IChatHistoryService history, PythonAgentSettings settings,
+                                                IChatMessageRuns runs) {
         // The provider and model come from the user's saved LLM settings on every request.
-        return new PythonAgentService(worker, lane, llmSettings, keys, history, settings);
+        return new PythonAgentService(worker, lane, llmSettings, keys, history, settings, runs);
     }
 }

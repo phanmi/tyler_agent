@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.tyler.controller.agent.AgentController;
 import org.tyler.service.agent.IAgentService;
+import org.tyler.service.agent.IChatMessageRuns;
+import org.tyler.validation.ChatRequestValidator;
 import org.tyler.service.agent.python.CoordinatedChatHistoryService;
 import org.tyler.service.agent.python.PythonAgentService;
 import org.tyler.service.agent.python.PythonWorker;
@@ -32,7 +34,7 @@ class PythonAgentConfigurationTest {
     private final ILlmKeyService keys = mock(ILlmKeyService.class);
     private final ILlmSettingsService llmSettings = mock(ILlmSettingsService.class);
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
-            .withUserConfiguration(PythonAgentConfiguration.class, AgentController.class)
+            .withUserConfiguration(PythonAgentConfiguration.class, AgentController.class, ChatRequestValidator.class)
             .withBean(ILlmKeyService.class, () -> keys)
             .withBean(ILlmSettingsService.class, () -> llmSettings)
             .withBean(IFoodService.class, () -> mock(IFoodService.class))
@@ -49,6 +51,8 @@ class PythonAgentConfigurationTest {
                     assertNull(context.getStartupFailure());
                     assertEquals(1, context.getBeansOfType(IAgentService.class).size());
                     assertInstanceOf(PythonAgentService.class, context.getBean(IAgentService.class));
+                    // One memory of the chat messages: the service writes to what the controller reads.
+                    assertEquals(1, context.getBeansOfType(IChatMessageRuns.class).size());
                     assertEquals(1, context.getBeansOfType(IOperationDispatcher.class).size());
                     assertTrue(context.getBean(PythonWorker.class).pid() > 0);
                     verifyNoInteractions(keys, llmSettings);

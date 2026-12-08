@@ -2,32 +2,43 @@ package org.tyler.filter;
 
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.tyler.model.session.SignInId;
 
 import java.time.Duration;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Tests the access-token cookie: its attributes when given and when dropped, and when a request carries it. */
+/**
+ * Tests the access-token cookie: its value and attributes when given, renewed and dropped, and
+ * which sign-in a request's cookie belongs to.
+ */
 class AccessTokenCookieTest {
 
     private static final String TOKEN = "0123456789abcdef".repeat(4);
+    private static final String ANOTHER_TOKEN = "f".repeat(64);
+    private static final SignInId SIGN_IN = new SignInId("0123456789abcdef0123456789abcdef");
+    private static final String VALUE = TOKEN + "." + SIGN_IN.value();
     private static final String SAME_SITE = "SameSite";
 
     private final AccessTokenCookie cookie = new AccessTokenCookie(new ApiAccessToken(TOKEN));
     private final MockHttpServletResponse response = new MockHttpServletResponse();
 
     @Test
-    void theIssuedCookieHoldsTheTokenWhereNoScriptAndNoOtherSiteCanUseIt() {
-        cookie.issue(response);
+    void theIssuedCookieHoldsTheTokenAndTheSignInWhereNoScriptAndNoOtherSiteCanUseIt() {
+        cookie.issue(response, SIGN_IN);
 
         Cookie issued = response.getCookie(AccessTokenCookie.NAME);
-        assertEquals(TOKEN, issued.getValue());
+        assertEquals(VALUE, issued.getValue());
         assertTrue(issued.isHttpOnly());
         assertTrue(issued.getSecure());
         assertEquals("Strict", issued.getAttribute(SAME_SITE));
@@ -36,7 +47,7 @@ class AccessTokenCookieTest {
 
     @Test
     void theCookieMeetsWhatABrowserRequiresOfItsHostPrefix() {
-        cookie.issue(response);
+        cookie.issue(response, SIGN_IN);
 
         Cookie issued = response.getCookie(AccessTokenCookie.NAME);
         assertTrue(issued.getName().startsWith("__Host-"));
@@ -59,12 +70,48 @@ class AccessTokenCookieTest {
     }
 
     @Test
-    void aRequestCarriesTheCookieOnlyWithTheTokenInIt() {
-        assertTrue(cookie.isCarriedBy(requestWith(new Cookie(AccessTokenCookie.NAME, TOKEN))));
-        assertFalse(cookie.isCarriedBy(requestWith(new Cookie(AccessTokenCookie.NAME, "f".repeat(64)))));
-        assertFalse(cookie.isCarriedBy(requestWith(new Cookie(AccessTokenCookie.NAME, ""))));
-        assertFalse(cookie.isCarriedBy(requestWith(new Cookie("another-cookie", TOKEN))));
-        assertFalse(cookie.isCarriedBy(new MockHttpServletRequest()));
+    void aRequestsCookieWithTheTokenInItSaysWhichSignInItBelongsTo() {
+        assertEquals(Optional.of(SIGN_IN), cookie.signInOf(requestWith(new Cookie(AccessTokenCookie.NAME, VALUE))));
+    }
+
+    /**
+     * The token alone is what a browser holds that signed in before sign-ins had IDs. It is no
+     * longer the cookie, so that browser signs in once more.
+     */
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.",
+            "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.0123456789abcdef",
+            "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.0123456789ABCDEF0123456789ABCDEF",
+            "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.0123456789abcdef0123456789abcdef.x",
+            "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff.0123456789abcdef0123456789abcdef",
+            ".0123456789abcdef0123456789abcdef", "0123456789abcdef0123456789abcdef"})
+    void aCookieOfAnotherFormOrWithAnotherTokenIsNotTheCookie(String value) {
+        assertEquals(Optional.empty(), cookie.signInOf(requestWith(new Cookie(AccessTokenCookie.NAME, value))));
+    }
+
+    @Test
+    void aRequestWithoutTheCookieBelongsToNoSignIn() {
+        assertEquals(Optional.empty(), cookie.signInOf(requestWith(new Cookie("another-cookie", VALUE))));
+        assertEquals(Optional.empty(), cookie.signInOf(new MockHttpServletRequest()));
+    }
+
+    @Test
+    void renewingGivesTheCookieOfTheSameSignInForItsFullLifetimeAgain() {
+        cookie.renew(requestWith(new Cookie(AccessTokenCookie.NAME, VALUE)), response);
+
+        Cookie renewed = response.getCookie(AccessTokenCookie.NAME);
+        assertEquals(VALUE, renewed.getValue());
+        assertEquals(Duration.ofDays(90).toSeconds(), renewed.getMaxAge());
+    }
+
+    @Test
+    void renewingSetsNoCookieForARequestWithoutTheCookie() {
+        cookie.renew(requestWith(new Cookie(AccessTokenCookie.NAME, ANOTHER_TOKEN + "." + SIGN_IN.value())), response);
+        cookie.renew(new MockHttpServletRequest(), response);
+
+        assertNull(response.getHeader(HttpHeaders.SET_COOKIE));
     }
 
     private static MockHttpServletRequest requestWith(Cookie sent) {
@@ -75,15 +122,15 @@ class AccessTokenCookieTest {
 
     @Test
     void aResponseNeverCarriesTwoValuesForTheCookie() {
-        cookie.issue(response);
+        cookie.issue(response, SIGN_IN);
         cookie.expire(response);
 
         assertEquals(1, response.getHeaders(HttpHeaders.SET_COOKIE).size());
         assertFalse(response.getHeader(HttpHeaders.SET_COOKIE).contains(TOKEN));
 
-        cookie.issue(response);
+        cookie.issue(response, SIGN_IN);
 
         assertEquals(1, response.getHeaders(HttpHeaders.SET_COOKIE).size());
-        assertEquals(TOKEN, response.getCookie(AccessTokenCookie.NAME).getValue());
+        assertEquals(VALUE, response.getCookie(AccessTokenCookie.NAME).getValue());
     }
 }

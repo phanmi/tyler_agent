@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ChatCutOffError, clearChatHistory, loadChatHistory, sendMessage } from './api'
+import { ChatCutOffError, clearChatHistory, loadChatHistory, loadMessageOutcome } from './api'
 import type { Message } from './types'
 import FoodCalendar from './components/food/FoodCalendar'
-import { cutOffNotice, endsWithAnswerTo } from './components/chat/cutOffOutcome'
+import { settleCutOff } from './components/chat/cutOffOutcome'
 import MessageBubble from './components/chat/MessageBubble'
 import MessageInput from './components/chat/MessageInput'
 import { useCutOffRecovery } from './components/chat/useCutOffRecovery'
+import { useMessageUnderWay } from './components/chat/useMessageUnderWay'
 import SettingsPage from './components/settings/SettingsPage'
 import { findProvider, useLlmSettings } from './components/settings/useLlmSettings'
 import { isPhoneLayout } from './components/layout/phoneLayout'
@@ -47,30 +48,53 @@ export default function App({ onSignOut }: AppProps) {
   const [calendarOpen, setCalendarOpen] = useState(() => !isPhoneLayout())
 
   // recordsReloads: counts the times a run may have changed the day's food records: after an
-  // answer, and after the reload that follows a cut-off chat. The food calendar reads the day
-  // again when it goes up.
+  // answer, after an answer that is an error, and after a cut-off chat whose run may have saved
+  // something. The food calendar reads the day again when it goes up.
   const [recordsReloads, setRecordsReloads] = useState(0)
+  const readRecordsAgain = useCallback(() => setRecordsReloads((count) => count + 1), [])
 
-  // The message whose request was cut off. It is set before each recovery starts.
-  const cutOffText = useRef('')
-  // returnedDraft: a message that a cut-off chat left unanswered, given back to the composer.
+  // The message that was sent last, with its ID. Its request is cancelled when the user comes
+  // back to the page while it still waits, and the chat then counts as cut off.
+  const { send: sendUnderWay, latest: latestMessage } = useMessageUnderWay()
+  // returnedDraft: a cut-off message that the server did not finish, given back to the composer.
   // `returns` is the composer's key, so a new value mounts a composer whose draft starts as
-  // `text`. The composer is closed from sending until the reload has ended, so the draft that
+  // `text`. The composer is closed from sending until the message is settled, so the draft that
   // the new composer replaces is always empty.
+  // `text` is App's only until a composer has started with it. That is at once, or on the way
+  // back to Chat when the message was given back while another screen was open. The composer
+  // then says so, and App forgets the text: a composer that mounts later, after a visit to
+  // another screen, would otherwise start with a message that was sent or changed long ago.
   const [returnedDraft, setReturnedDraft] = useState({ text: '', returns: 0 })
+  const forgetReturnedText = useCallback(
+    () => setReturnedDraft((draft) => (draft.text ? { ...draft, text: '' } : draft)),
+    [],
+  )
 
-  // After a cut-off chat the server's run may have finished and saved its records, so the
-  // screen takes the conversation and the day's records from the server again. A message that
-  // the server's conversation shows as unanswered goes back into the composer.
-  const reloadAfterCutOff = useCallback(async () => {
-    const history = await loadChatHistory()
-    const text = cutOffText.current
-    const answered = endsWithAnswerTo(history, text)
-    setMessages([...history, cutOffNotice(answered)])
-    if (!answered) setReturnedDraft((draft) => ({ text, returns: draft.returns + 1 }))
-    setRecordsReloads((count) => count + 1)
-  }, [])
-  const { phase: recoveryPhase, recover: recoverFromCutOff } = useCutOffRecovery(reloadAfterCutOff)
+  // After a cut-off chat the page asks the backend what became of that one message, and does
+  // what the answer calls for (cutOffOutcome.ts). The question waits on the backend until the
+  // message's run has ended. Without an answer to it nothing changes on the screen, and the
+  // recovery asks again later. `abandoned` aborts when the recovery has started the question
+  // anew: that cancels this one, and whatever still arrives for it is not used.
+  const settleCutOffMessage = useCallback(
+    async (abandoned: AbortSignal) => {
+      // The message whose request was cut off: the composer is closed until it is settled.
+      const message = latestMessage()
+      const outcome = await loadMessageOutcome(message.id, abandoned)
+      const settlement = settleCutOff(outcome, Date.now() - message.sentAt)
+      // Read before anything is shown, so a read that fails leaves the screen as it was.
+      const saved = settlement.conversationRead ? await loadChatHistory() : null
+      // The read of the conversation is not cancelled, so it can end after a new question began.
+      if (abandoned.aborted) return
+      setMessages((onScreen) => [...(saved ?? onScreen), settlement.shown])
+      if (settlement.givenBack) setReturnedDraft((draft) => ({ text: message.text, returns: draft.returns + 1 }))
+      if (settlement.recordsRead) readRecordsAgain()
+    },
+    [latestMessage, readRecordsAgain],
+  )
+  const { phase: recoveryPhase, recover: recoverFromCutOff } = useCutOffRecovery(settleCutOffMessage)
+  // A cut-off message is settled once the recovery is idle again. Until then its run can still
+  // be going on the server, and the composer and "Clear conversation" are closed.
+  const cutOffUnsettled = recoveryPhase !== 'idle'
 
   // Anchor at the end of the message list for automatic scrolling.
   const bottomRef = useRef<HTMLDivElement>(null)
@@ -133,15 +157,14 @@ export default function App({ onSignOut }: AppProps) {
 
       setIsLoading(true)
       try {
-        const reply = await sendMessage(text)
+        const reply = await sendUnderWay(text)
         setMessages((prev) => [...prev, reply])
         // The run behind the answer may have recorded a meal.
-        setRecordsReloads((count) => count + 1)
+        readRecordsAgain()
       } catch (err) {
         // Whether the server got the message is unknown, so no error is shown that would invite
-        // the user to send it again. The screen is brought back in line with the server instead.
+        // the user to send it again. The server is asked what became of the message instead.
         if (err instanceof ChatCutOffError) {
-          cutOffText.current = text
           recoverFromCutOff()
           return
         }
@@ -153,11 +176,14 @@ export default function App({ onSignOut }: AppProps) {
             content: `Error: ${err instanceof Error ? err.message : 'Unknown error'}`,
           },
         ])
+        // A run can record a meal and fail afterwards. The calendar beside the chat would then
+        // show the day without the meal, while the error says to check the Calendar.
+        readRecordsAgain()
       } finally {
         setIsLoading(false)
       }
     },
-    [missingKeyProvider, recoverFromCutOff],
+    [missingKeyProvider, readRecordsAgain, recoverFromCutOff, sendUnderWay],
   )
 
   // Clear saved and displayed history; show an assistant error message on failure.
@@ -201,12 +227,15 @@ export default function App({ onSignOut }: AppProps) {
                     >
                       📅 Calendar
                     </button>
+                    {/* Closed until a cut-off chat is settled: what the server then says about the
+                        message is added below the conversation, and would stand alone on a
+                        screen that was cleared meanwhile. */}
                     {messages.length > 0 && (
                       <button
                         type="button"
                         className="btn-clear"
                         onClick={() => void handleClear()}
-                        disabled={isLoading}
+                        disabled={isLoading || cutOffUnsettled}
                       >
                         Clear conversation
                       </button>
@@ -225,12 +254,12 @@ export default function App({ onSignOut }: AppProps) {
                   {isLoading && <div className="loading-bubble">Thinking...</div>}
                   {(recoveryPhase === 'due' || recoveryPhase === 'loading') && (
                     <div className="loading-bubble" role="status">
-                      The connection was lost. Loading the conversation again...
+                      Checking with the server what became of your message...
                     </div>
                   )}
                   {recoveryPhase === 'failed' && (
                     <div className="chat-recovery" role="alert">
-                      <p>The connection was lost, and the conversation could not be loaded again.</p>
+                      <p>Tyler could not find out what became of your message.</p>
                       <button type="button" onClick={recoverFromCutOff}>
                         Try again
                       </button>
@@ -241,12 +270,13 @@ export default function App({ onSignOut }: AppProps) {
                 </div>
 
                 {/* The composer stays closed until a cut-off chat is settled: sending the message
-                    again before the server's state is known could record a meal twice. */}
+                    again before the server has said what became of it could record a meal twice. */}
                 <MessageInput
                   key={returnedDraft.returns}
                   initialText={returnedDraft.text}
+                  onInitialTextTaken={forgetReturnedText}
                   onSend={(text) => void handleSend(text)}
-                  disabled={isLoading || isHistoryLoading || recoveryPhase !== 'idle'}
+                  disabled={isLoading || isHistoryLoading || cutOffUnsettled}
                   thinking={isLoading || isHistoryLoading}
                 />
                 <p className="hint">Shift + Enter for a new line. Ctrl + Enter to send.</p>

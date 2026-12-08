@@ -31,7 +31,7 @@ a capability boundary around private files already inside the root.
 
 ## Operation contracts
 
-The agent's `file.read` and `file.write` operations first refuse application-owned files through `ProtectedWorkspaceFiles`: every path declared by an `IApplicationOwnedFiles` service (today the three provider key files, `llm-settings.json`, and `chat-history.json`), comparing the resolved path without case or trailing dots and spaces, and by file identity when both exist. The services that own those files use the sandbox directly.
+The agent's `file.read` and `file.write` operations first refuse application-owned files through `ProtectedWorkspaceFiles`: every path declared by an `IApplicationOwnedFiles` service (today the three provider key files, `llm-settings.json`, `chat-history.json`, and the sign-out database with the three files that SQLite may write beside it), comparing the resolved path without case or trailing dots and spaces, and by file identity when both exist. The services that own those files use the sandbox directly.
 
 | Operation | Contract |
 | --- | --- |
@@ -87,7 +87,8 @@ path. Success logs report operation and character count without paths or content
 
 ## SQLite consumers
 
-Food and workout persistence use `SandboxedSqliteDataSource`. It validates the
+Food and workout persistence use `SandboxedSqliteDataSource`, and so does the
+database of the sign-ins that signed out. It validates the
 database and its `-journal`, `-wal` and `-shm` paths at construction and before
 each connection, including connections requested with credentials. Each check walks
 the database path once and then inspects only the sidecar entries, which share its
@@ -104,7 +105,7 @@ whitespace/control characters that the JDBC URL parser trims. It also checks the
 resolved absolute path, because a configured root can contain `?` on POSIX.
 This prevents SQLite JDBC from opening a different filename from the one validated,
 including different journal/WAL/shared-memory sidecars. Do not put connection
-options in `food.database-path` or `workout.database-path`. Ordinary relative and
+options in `food.database-path`, `workout.database-path` or `session.database-path`. Ordinary relative and
 absolute paths, spaces within filenames, and literal `#`/`%` remain supported.
 Invalid settings raise a path-free `IllegalArgumentException` before opening.
 

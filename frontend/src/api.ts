@@ -37,7 +37,9 @@ const CANCELLED_BY_SIGN_OUT = 'Cancelled because this browser signed out'
 // Cancels the requests that are under way when the browser signs out. Every request carries its
 // signal. Signing out aborts it and puts a new one in its place, so that later requests run.
 // The reason: the backend puts the renewed sign-in cookie on an answer before it works on the
-// request, so an answer that came in after signing out would sign the browser in again. A
+// request, so an answer that comes in after signing out gives the browser that cookie back. The
+// backend refuses it, because its sign-in signed out. But it would take the place of the cookie
+// of a sign-in that the user has made meanwhile, and the browser would be signed out again. A
 // browser drops the answer to a cancelled request, and the cookie with it.
 let requestsUnderWay = new AbortController()
 
@@ -78,7 +80,8 @@ export function configureApiBaseUrl(baseUrl: string, token: string): void {
 // A signal that aborts when either of two does, with that one's reason. AbortSignal.any does
 // this where the browser has it, which is from Safari 17.4 and Chrome 116. An older browser gets
 // a controller of the request's own, and each signal aborts it. A listener stays on a signal
-// that never aborts. Only the load of the provider settings comes this way.
+// that never aborts. The load of the provider settings, the chat request and the question what
+// became of a message come this way.
 function abortedByEither(first: AbortSignal, second: AbortSignal): AbortSignal {
   if (typeof AbortSignal.any === 'function') return AbortSignal.any([first, second])
   const either = new AbortController()
@@ -119,10 +122,11 @@ export async function signIn(token: string): Promise<void> {
   signIns += 1
 }
 
-// Sign this browser out: DELETE /api/session makes the backend expire the cookie. The answer to
-// any other request would set the cookie again (see requestsUnderWay). So the requests under
-// way are cancelled before the backend is asked, and those begun while it answers are cancelled
-// when it has. The first ones stay cancelled when signing out then fails.
+// Sign this browser out: DELETE /api/session makes the backend refuse this browser's cookie from
+// then on, and expire it. The answer to any other request would set the old cookie again (see
+// requestsUnderWay). So the requests under way are cancelled before the backend is asked, and
+// those begun while it answers are cancelled when it has. The first ones stay cancelled when
+// signing out then fails.
 export async function signOut(): Promise<void> {
   cancelRequestsUnderWay()
   const res = await apiFetch(`/api/session`, { method: 'DELETE' })
@@ -132,6 +136,10 @@ export async function signOut(): Promise<void> {
 
 // Request body for POST /api/agent/chat.
 interface ChatRequest {
+  // The page's own ID for this one message: 32 lowercase hexadecimal characters, new for each
+  // press of Send. The backend runs a message once for each ID, however often its request
+  // arrives, and refuses a request without one (ChatRequestValidator).
+  messageId: string
   message: string
 }
 
@@ -140,11 +148,14 @@ interface ChatResponse {
   reply?: string
 }
 
-// A chat request that ended without an answer. The connection failed, because the network
-// dropped or a phone put the page to sleep, or signing out cancelled the request. It says
-// nothing about the message itself. The backend may have received it, and then it finishes the
-// run and saves the exchange whether or not anyone still waits for the answer. So the page must
-// not take the message for unsent.
+// A chat request that ended without an answer of the backend's. One of three things happened:
+// - the connection failed, because the network dropped or a phone put the page to sleep;
+// - the request was cancelled, by signing out, or by the page when the user came back to a
+//   request that still waited;
+// - something in front of the backend answered in its place, as a proxy does with a 502 or a 504.
+// It says nothing about the message itself. The backend may have received it, and then it
+// finishes the run and saves the exchange whether or not anyone still waits for the answer. So
+// the page must not take the message for unsent. It asks what became of it (loadMessageOutcome).
 export class ChatCutOffError extends Error {
   constructor() {
     super('The chat request was cut off before its answer arrived')
@@ -160,34 +171,88 @@ function isAbortError(error: unknown): boolean {
 // Keep fetch, JSON serialization, and error handling in one place
 // so components can send and receive messages without handling HTTP details.
 // This keeps network effects separate from UI rendering.
-export async function sendMessage(message: string): Promise<Message> {
+// `messageId` is the caller's ID for this one message (see ChatRequest), and `signal` is the
+// caller's way of cancelling the request.
+export async function sendMessage(messageId: string, message: string, signal: AbortSignal): Promise<Message> {
   let data: ChatResponse
   try {
     const res = await apiFetch(`/api/agent/chat`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message } satisfies ChatRequest),
+      body: JSON.stringify({ messageId, message } satisfies ChatRequest),
+      signal,
     })
 
-    if (!res.ok) throw await apiError(res, 'Request failed')
+    if (!res.ok) throw await chatRefusal(res)
 
     data = (await res.json()) as ChatResponse
   } catch (error) {
     // fetch fails with a TypeError when the connection does, before the answer or while its
-    // body arrives. It fails with an AbortError when the request is cancelled, and a chat
-    // request passes no signal of its own, so only signing out cancels it (requestsUnderWay).
-    // A refusal by the backend is an ApiError and keeps its own meaning.
+    // body arrives. It fails with an AbortError when the request is cancelled, by the caller's
+    // signal or by signing out (requestsUnderWay). The backend does not notice either, and
+    // finishes the run. A refusal by the backend is an ApiError and keeps its own meaning.
     if (error instanceof TypeError || isAbortError(error)) throw new ChatCutOffError()
     throw error
   }
 
-  // The backend does not return message IDs; combine a timestamp and random value
-  // for the assistant message's React key until persistent IDs are available.
+  return replyMessage(data.reply ?? '(Empty reply)')
+}
+
+// What a chat request fails with when its answer is an error. Every error of the backend
+// carries its own text, also the refusal of the access token. An error without it comes from
+// something in front of the backend, such as a proxy that gave up on a long run or found the
+// backend restarting. That says nothing about the message, so it counts as a cut-off chat.
+async function chatRefusal(res: Response): Promise<Error> {
+  const text = await backendErrorText(res)
+  return text ? new ApiError(text, res.status) : new ChatCutOffError()
+}
+
+// The backend does not return message IDs; combine a timestamp and random value
+// for the assistant message's React key until persistent IDs are available.
+function replyMessage(content: string): Message {
   return {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     role: 'assistant',
-    content: data.reply ?? '(Empty reply)',
+    content,
   }
+}
+
+// What the backend says became of one chat message.
+export type MessageOutcome =
+  // The run ended with an answer, and the exchange is saved.
+  | { state: 'answered'; reply: Message }
+  // The run ended without an answer, or the message failed before its run started. `saved` says
+  // whether something may be saved: a write that is confirmed, or one whose end is not known.
+  | { state: 'failed'; saved: boolean }
+  // The backend has no entry for the ID. `remembersForMs` says for how many milliseconds, up
+  // to its answer, it has kept every message that arrived.
+  | { state: 'unknown'; remembersForMs: number }
+
+// Type assertions do not validate JSON; check the shape before the page acts on it.
+function parseMessageOutcome(value: unknown): MessageOutcome {
+  const body = value as { state?: unknown; reply?: unknown; saved?: unknown; remembersForMs?: unknown } | null
+  if (body?.state === 'answered' && typeof body.reply === 'string') {
+    return { state: 'answered', reply: replyMessage(body.reply) }
+  }
+  if (body?.state === 'failed' && typeof body.saved === 'boolean') {
+    return { state: 'failed', saved: body.saved }
+  }
+  if (body?.state === 'unknown' && typeof body.remembersForMs === 'number' && Number.isFinite(body.remembersForMs)) {
+    return { state: 'unknown', remembersForMs: body.remembersForMs }
+  }
+  throw new Error('Invalid message outcome from the backend')
+}
+
+// Ask what became of a chat message: GET /api/agent/chat/{messageId}, with the ID that the
+// message was sent under. The backend starts no run for it. While the message still runs, the
+// answer waits until the run has ended, so "still running" is no answer that comes back.
+// Anything but one of the backend's three answers fails: an error status, or a body of another
+// form, comes from a proxy or from a backend that is down, and says nothing about the message.
+// `signal` is the caller's way of cancelling a question that waits, to ask it anew.
+export async function loadMessageOutcome(messageId: string, signal: AbortSignal): Promise<MessageOutcome> {
+  const res = await apiFetch(`/api/agent/chat/${encodeURIComponent(messageId)}`, { signal })
+  if (!res.ok) throw await apiError(res, 'Failed to ask what became of the message')
+  return parseMessageOutcome(await res.json())
 }
 
 // ===== User profile =====
@@ -271,15 +336,21 @@ export class ApiError extends Error {
 // else the caller's fallback with the HTTP status. It never contains a key: the backend's
 // messages are fixed text and do not echo request values.
 async function apiError(res: Response, fallback: string): Promise<ApiError> {
-  let detail = ''
+  const detail = await backendErrorText(res)
+  return new ApiError(detail || `${fallback} (HTTP ${res.status})`, res.status)
+}
+
+// The text that the backend gives with an error: its `error`, or Spring's `message`. It is
+// empty for an answer that has neither, and for one that is empty or no JSON at all.
+async function backendErrorText(res: Response): Promise<string> {
   try {
     const body = (await res.json()) as { error?: unknown; message?: unknown }
-    if (typeof body.error === 'string') detail = body.error
-    else if (typeof body.message === 'string') detail = body.message
+    if (typeof body.error === 'string') return body.error
+    if (typeof body.message === 'string') return body.message
   } catch {
-    // Ignore empty or invalid JSON and use the fallback message.
+    // An answer that is empty or no JSON has no such text.
   }
-  return new ApiError(detail || `${fallback} (HTTP ${res.status})`, res.status)
+  return ''
 }
 
 function isProviderId(value: unknown): value is LlmProviderId {

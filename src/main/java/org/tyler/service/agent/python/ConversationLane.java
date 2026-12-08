@@ -80,7 +80,7 @@ public final class ConversationLane implements AutoCloseable {
         } catch (InterruptedException e) {
             cancel(task);
             Thread.currentThread().interrupt();
-            throw new ProtocolException("REQUEST_CANCELLED");
+            throw new ProtocolException(ProtocolException.REQUEST_CANCELLED);
         } catch (CancellationException e) {
             throw new ProtocolException("WORKER_UNAVAILABLE");
         } catch (ExecutionException e) {

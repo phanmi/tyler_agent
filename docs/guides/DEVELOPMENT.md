@@ -65,7 +65,7 @@ npm ci
 npm run dev
 ```
 
-Open the Vite address printed in the terminal. The development command starts the backend JAR and Vite together, then connects the frontend proxy to that backend's assigned port. Rebuild the JAR and restart this command after backend changes; Vite reloads frontend source changes during development.
+Open the Vite address printed in the terminal. The development command starts the backend JAR and Vite together, then connects the frontend proxy to that backend's assigned port. Rebuild the JAR and restart this command after backend changes; Vite reloads frontend source changes during development. Ctrl+C ends the backend and the front server, and so does the end of the backend. A stop that comes while the front server starts waits for that start, and then closes what has started.
 
 To preview the built frontend, run these commands from `frontend/`:
 
@@ -174,7 +174,7 @@ tyler_agent/
 │  ├─ scripts/                    # Development launcher and version synchronization
 │  ├─ public/                     # Home-screen manifest and icons, copied into the build as they are
 │  ├─ src/components/
-│  │  ├─ chat/                   # MessageBubble, MessageInput, and the reload after a cut-off chat
+│  │  ├─ chat/                   # MessageBubble, MessageInput, the message under way, the recovery after a cut-off chat
 │  │  ├─ food/                   # FoodCalendar
 │  │  ├─ workout/                # WorkoutPage
 │  │  ├─ settings/               # SettingsPage, UserInfoForm, provider/key/model forms, their hooks
@@ -190,7 +190,7 @@ tyler_agent/
 └─ pom.xml
 ```
 
-`App` owns navigation between Chat, Workouts, and Settings. Chat includes the collapsible food calendar, which reads its day again after each answer, because the run may have recorded a meal. `WorkoutPage` owns date selection, plan previews, and the saved-exercise editor. `api.ts` handles HTTP requests. `startup.ts` names the three ways the page is started, as the desktop app, in browser development, or served by a web server, and gives only the desktop app a backend address and a token. `SessionGate` decides what the page shows: a served page that is not signed in gets the token screen in place of `App`, and the other two ways of starting always get `App`. Electron uses a preload bridge for the backend address and custom window controls, with context isolation enabled and renderer Node integration disabled.
+`App` owns navigation between Chat, Workouts, and Settings. Chat includes the collapsible food calendar, which reads its day again after each answer, also after one that is an error, because the run may have recorded a meal. A delete confirmation that is open stays open through such a read, and confirming it deletes the record or the day that it names. `WorkoutPage` owns date selection, plan previews, and the saved-exercise editor. `api.ts` handles HTTP requests. `startup.ts` names the three ways the page is started, as the desktop app, in browser development, or served by a web server, and gives only the desktop app a backend address and a token. `SessionGate` decides what the page shows: a served page that is not signed in gets the token screen in place of `App`, and the other two ways of starting always get `App`. Electron uses a preload bridge for the backend address and custom window controls, with context isolation enabled and renderer Node integration disabled.
 
 **The phone layout.** A page 700px wide or narrower takes one column, with the navigation below the screen. It is the same components and the same document: the style sheets rearrange them in a `@media (max-width: 700px)` block each, and `tokens.css` says why each writes the width itself. Two things are not left to CSS:
 
@@ -201,14 +201,29 @@ tyler_agent/
 
 **The home screen.** `frontend/public/` holds `manifest.webmanifest` and the icons, and `index.html` links them. The manifest makes Tyler a standalone, upright app with its own name. `icons/icon.svg` is the drawing. The PNG files are that drawing at the sizes a phone asks for. The full-bleed ones, for a launcher that cuts its own shape and for an iPhone, are the same drawing with square corners.
 
-**A chat that is cut off.** When a chat request ends without an answer, `sendMessage` throws `ChatCutOffError`. Either the connection failed, or signing out cancelled the request. That says nothing about the message: the backend finishes a run whose request was dropped, and saves it. So `App` shows no error that would invite sending the message again. `useCutOffRecovery` reads the conversation and the day's food records from the server again, as soon as the page is visible. The read waits on the server until the run has ended, because chat and history share one queue there. It waits for 30 seconds at most, and a run that takes longer makes the read fail. The composer stays closed until the read has succeeded. A failed read is tried again when the user comes back to the page, when the browser reports the network back, or on **Try again**.
+**One ID for each message.** `useMessageUnderWay` sends each message under an ID of its own, new for each press of Send. The backend runs a message once for each ID. So a chat request that the browser sends a second time by itself, when its connection breaks, starts no second run. Chrome does so through Caddy when its connection to Caddy is reset or closed while the chat waits, and when it finds that connection dead. The page is told of one request and one answer. The [record of step 24](../records/PHONE_FRONTEND.md#2026-12-07-pr-d-step-24-chrome-through-caddy) has what was tried.
 
-After that read, `App` guesses what became of the message from the text of the conversation (`cutOffOutcome.ts`). The backend saves a message together with its answer. When the conversation ends with the message's words and an answer, `App` takes the message for answered. When it does not, `App` takes the message for unanswered, puts the text back into the composer and says so. This is a guess and not what the server says about that one message, and it goes wrong in both directions. [#133](https://github.com/phanmi/tyler_agent/issues/133) is for replacing it.
+**A chat that is cut off.** When a chat request ends without an answer of the backend's, `sendMessage` throws `ChatCutOffError`. Three things end a request so:
 
-- **A meal can be recorded twice.** A run that saved a meal and then failed leaves no exchange. The message is given back, and sending it again saves the meal a second time.
-- **A message can be lost.** A message with the same words as the one before it looks answered when it never arrived, and is not given back.
+- **The connection failed.**
+- **The request was cancelled.** Signing out cancels it, and so does `useMessageUnderWay` when the user comes back to the page while the request still waits. Without that, a request that neither fails nor is answered would leave the screen at "Thinking..." for ever, as on a phone that put the page to sleep.
+- **Something in front of the backend answered in its place,** as a proxy does with a 502 or a 504. Every error of the backend carries its own text, and such an answer does not.
 
-Three more cases are not covered. A browser that sends the chat request a second time by itself, and a chat request that never ends, which leaves the screen at "Thinking...", are [#132](https://github.com/phanmi/tyler_agent/issues/132). A message that was given back can show in the composer again after a visit to another screen, which is [#134](https://github.com/phanmi/tyler_agent/issues/134).
+A cut-off request says nothing about the message: the backend finishes a run whose request was dropped, and saves it. So `App` shows no error that would invite sending the message again.
+
+**What became of the message.** After a cut-off chat, `useCutOffRecovery` has `App` ask the backend about that one message, by its ID, as soon as the page is visible: `loadMessageOutcome` sends `GET /api/agent/chat/{messageId}`. The question waits on the backend until the message's run has ended. `cutOffOutcome.ts` holds what the page does with the answer:
+
+| The backend says | What the page does |
+|---|---|
+| answered | Shows the reply as if the request had not been cut off, and reads the day's food records again. |
+| failed, and something may be saved | Warns that some of the message may already be saved, and to check the Calendar before sending it again. The message stays in the conversation and is not given back. Reads the day's food records again. |
+| failed, and nothing was saved | Says so, and puts the message back into the composer. |
+| unknown, and the message was sent inside the time that the backend remembers | Says that the message did not reach the server, and puts it back into the composer. |
+| unknown, and the message was sent before that time | Reads the conversation and the day's food records again. Says that the server cannot tell, and to check the conversation and the Calendar before sending the message again. Puts it back into the composer. |
+
+The composer and **Clear conversation** stay closed until the page has one of these answers. The run can still be going on the server, and what the server then says about the message is added below the conversation that is on the screen. A question that gets no answer changes nothing on the screen: its request failed, or something other than the backend answered it. It is asked again when the user comes back to the page, when the browser reports the network back, or on **Try again**. A question that still waits when the user comes back is cancelled and asked anew, because a phone that put the page to sleep can leave it waiting for ever. An answer and the return can come in the same instant, and the first of the two stands: after the answer the return asks nothing more, and after the return an answer to the old question is not used. The text of the conversation decides nothing. It cannot tell a message that never arrived from one whose run failed, nor two messages with the same words from one.
+
+**A message that is given back** starts a new composer, and is that composer's draft from then on. The composer tells `App` once it has the text, and `App` forgets it. The chat screen is taken down while Workouts or Settings is open, so the way back to Chat mounts a new composer, and that one starts empty, as it does for every draft. A message that is given back while another screen is open waits in `App` for the composer that the way back mounts.
 
 CSS lives in `frontend/src/styles/`: `tokens.css` defines shared design values; `theme.css` supplies base and component styles; `layout.css` arranges the application shell; `chat.css` and `workout.css` style their respective pages, `settings.css` the provider settings card, and `session.css` the token screen and the sign-out card.
 
@@ -239,7 +254,8 @@ All routes use the running backend's assigned address. When an access token is c
 
 | Method | Route | Purpose |
 |---|---|---|
-| POST | `/api/agent/chat` | Send `{ "message": "..." }`; receive `{ "reply": "..." }`. |
+| POST | `/api/agent/chat` | Send `{ "messageId": "...", "message": "..." }`; receive `{ "reply": "..." }`. `messageId` is the client's own ID for this one message: 32 lowercase hexadecimal characters, new for each press of Send. A request without such an ID gets HTTP 400 and runs nothing. A request that arrives again with an ID starts no second run. It waits for the first request with that ID, and gets the same reply or the same error. |
+| GET | `/api/agent/chat/{messageId}` | Ask what became of one message. It never starts a run, and it waits while the message runs. The wait holds a request thread, also after the client has given the request up, and it ends with the run: after the 30 seconds of queue wait plus `agent.python.run-timeout` at the latest. The answer is HTTP 200 with `{ "state": "answered", "reply": "..." }`, with `{ "state": "failed", "saved": true }` or `false`, or with `{ "state": "unknown", "remembersForMs": ... }`. `saved` says whether the failed message may have saved something. `unknown` means that the backend has no entry for the ID, and `remembersForMs` is for how long it has kept every message that reached it. The backend [remembers the messages](../architecture/AGENT_SESSION.md#configuration-and-lifecycle-ownership) in memory. |
 | GET | `/api/agent/history` | Read retained conversation history. |
 | DELETE | `/api/agent/history` | Clear conversation history. |
 | GET / POST | `/api/userinfo` | Read or save the user profile. |
@@ -256,8 +272,8 @@ All routes use the running backend's assigned address. When an access token is c
 | POST | `/api/workouts` | Save a workout; return its ID and data with HTTP 201. |
 | PUT | `/api/workouts/{id}` | Update a workout; return HTTP 404 if it does not exist. |
 | DELETE | `/api/workouts/{id}` | Delete a workout; return HTTP 204, or HTTP 404 if missing. |
-| POST | `/api/session` | Sign a browser in. The request carries the access token in `X-Tyler-Token`, and the answer is HTTP 204 with the `__Host-tyler-token` cookie, which holds the token: `HttpOnly`, `Secure`, `SameSite=Strict`, for 90 days. A wrong or missing token gets the usual HTTP 401 and no cookie. With no access token configured, no cookie is set. |
-| DELETE | `/api/session` | Sign a browser out: return HTTP 204 and expire that cookie. |
+| POST | `/api/session` | Sign a browser in. The request carries the access token in `X-Tyler-Token`, and the answer is HTTP 204 with the `__Host-tyler-token` cookie, which holds the token and the ID of this sign-in: `HttpOnly`, `Secure`, `SameSite=Strict`, for 90 days. Each sign-in gets an ID of its own. A wrong or missing token gets the usual HTTP 401 and no cookie. With no access token configured, no cookie is set. |
+| DELETE | `/api/session` | Sign a browser out: record the sign-in of the cookie that the request carries, so that the backend refuses that cookie from then on, and return HTTP 204 with the cookie expired. If the sign-out cannot be recorded, return HTTP 500 and leave the cookie as it is. |
 
 Workout create and update requests use this shape:
 
@@ -293,10 +309,11 @@ Defaults are in [application.yml](../../src/main/resources/application.yml). The
 | `chat.max-messages` | `CHAT_MAX_MESSAGES` | `20` |
 | `food.database-path` | `FOOD_DATABASE_PATH` | `food-record.sqlite` |
 | `workout.database-path` | `WORKOUT_DATABASE_PATH` | `workout-record.sqlite` |
+| `session.database-path` | `SESSION_DATABASE_PATH` | `sign-out.sqlite` |
 
-The workout database default is declared in its database configuration. `WORKOUT_DATABASE_PATH` uses Spring's environment property binding. The active provider and each provider's model are chosen in Settings and saved in `llm-settings.json`; the former `openai.model` / `OPENAI_MODEL` setting is no longer read. App-managed startup explicitly sets the server address and port, so those two settings apply as overrides only when starting the backend independently.
+The defaults of the workout database and of the sign-out database are declared in their database configurations. `WORKOUT_DATABASE_PATH` and `SESSION_DATABASE_PATH` use Spring's environment property binding. The active provider and each provider's model are chosen in Settings and saved in `llm-settings.json`; the former `openai.model` / `OPENAI_MODEL` setting is no longer read. App-managed startup explicitly sets the server address and port, so those two settings apply as overrides only when starting the backend independently.
 
-SQLite tables and indexes are created by the DAOs from scripts under `src/main/resources/db/`. Food reads and writes use the sole `IFoodRecordDAO` implementation directly against SQLite. Each database has a configuration class, `FoodDatabaseConfig` and `WorkoutDatabaseConfig`, that gives its DAO and a transaction manager the same data source. So the foods of one `recordFood` call, like the days of a workout plan, are saved in one transaction. A food transaction that cannot open or commit is reported as a write failure, like a failed insert.
+SQLite tables and indexes are created by the DAOs from scripts under `src/main/resources/db/`. Food reads and writes use the sole `IFoodRecordDAO` implementation directly against SQLite. Each database has a configuration class, `FoodDatabaseConfig` and `WorkoutDatabaseConfig`, that gives its DAO and a transaction manager the same data source. So the foods of one `recordFood` call, like the days of a workout plan, are saved in one transaction. A food transaction that cannot open or commit is reported as a write failure, like a failed insert. The sign-out database has `SessionDatabaseConfig`, without a transaction manager, because each of its writes is one statement. It holds the sign-ins that signed out, and [Networking and desktop startup](#networking-and-desktop-startup) says what they are for.
 
 Logging is configured in [logback-spring.xml](../../src/main/resources/logback-spring.xml). Logs default to `logs/tyler-agent.log` relative to the process working directory, outside the workspace. Set `LOG_DIR` to change that location. Logs rotate daily and at 10 MB, with 14 days of retention and a 1 GB total cap. Application logging defaults to INFO; DEBUG includes chat and tool content.
 
@@ -339,12 +356,21 @@ Electron and the combined development launcher start their own backend child pro
 
 CORS allows the Electron file origin (`null`) for `/api/**` without credentials. Loopback binding limits network exposure, but neither loopback binding nor CORS authenticates other callers: other programs, sandboxed web pages (which also send `Origin: null`), and DNS-rebinding pages can reach the port. The launcher (Electron or `npm run dev`) therefore generates a random 64-character token for each backend process and passes it in `TYLER_ACCESS_TOKEN`. Every request must carry it, in the `X-Tyler-Token` header or in the sign-in cookie described below, or the backend answers 401 before any controller runs; CORS preflights pass without it. The check covers every path, not only `/api`, so routing aliases such as `/api;x/...` or percent-encoded paths cannot skip it, and a 401 sent to the Electron window carries the CORS header so the window sees the 401 rather than a network error. Electron hands the token only to its own window through the preload bridge, and in browser development the Vite proxy adds it, so the page never holds it. Because the proxy adds the token to whatever it forwards, any local program that can reach the Vite dev or preview server gets authenticated access while it runs; only use those modes on a machine you trust. Packaged and `npm run electron` builds are not affected. A backend started by hand without the variable leaves the API open and logs a startup warning, but only on a loopback address: bound to any other address it refuses to start, so a missing token cannot expose the API to the network. A malformed value always stops startup. The token is never logged. It does not protect against software running as the same user, which can already read the workspace files.
 
-A page that a web server serves from the API's own origin has no launcher to hand it the token, and nowhere to keep one that its scripts cannot read. It sends the token once, in `X-Tyler-Token`, to `POST /api/session`. The backend answers with the `__Host-tyler-token` cookie, which holds the token and is `HttpOnly`, `Secure` and `SameSite=Strict`. After that the backend accepts the cookie in place of the header, under these rules:
+A page that a web server serves from the API's own origin has no launcher to hand it the token, and nowhere to keep one that its scripts cannot read. It sends the token once, in `X-Tyler-Token`, to `POST /api/session`. The backend answers with the `__Host-tyler-token` cookie, which is `HttpOnly`, `Secure` and `SameSite=Strict`. It holds the token and the ID of the sign-in, as `<token>.<ID>`. The token is the proof. The ID is 32 hexadecimal characters that the backend makes at random for each sign-in, and it only says which sign-in a cookie belongs to. After that the backend accepts the cookie in place of the header, under these rules:
 
-- **The header decides when it is sent.** A request with a wrong `X-Tyler-Token` gets 401 even if it carries the cookie.
+- **The header decides when it is sent.** A request with a wrong `X-Tyler-Token` gets 401 even if it carries the cookie. A request with the right one is let in whatever cookie it carries, which is how a browser signs in again.
 - **The request must come from the server's own page.** A browser attaches a cookie on its own, also to a request that another website started. So the browser's `Sec-Fetch-Site` header must say `same-origin`. A browser that does not send that header must name the server in `Origin`, as `https://` followed by the request's `Host`. A request with neither header passes: it is such a browser's plain read, whose answer another website cannot see, or a caller that is not a browser.
-- **A refused cookie request gets the same 401** as a request with no token, and the log says that the cookie did not come from the server's own page.
-- **Every accepted cookie request sets the cookie again** for 90 days, so only a browser left unused for 90 days has to sign in again. `DELETE /api/session` expires it.
+- **The cookie's sign-in must not have signed out.** `DELETE /api/session` records the ID of the cookie that it gets, and the backend refuses a cookie with that ID from then on. Every other signed-in browser has an ID of its own and stays signed in.
+- **A cookie of another form is not the cookie.** That includes the token alone, which is what a browser holds that signed in before sign-ins had IDs. Such a browser signs in once more.
+- **A refused cookie request gets the same 401** as a request with no token, and sets no cookie. The log says whether the cookie did not come from the server's own page or belongs to a browser that signed out.
+- **Every accepted cookie request sets the cookie again** for 90 days, with the same ID, so only a browser left unused for 90 days has to sign in again. `DELETE /api/session` expires it.
+
+Signing out has to be remembered on the server, because the browser can get the cookie back. The backend puts the renewed cookie on an answer before it works on the request. So the answer to a request that was under way at the sign-out, in any tab, arrives afterwards and sets the cookie again. That cookie carries the ID that signed out, and the backend refuses it.
+
+- **The IDs that signed out are kept for good** in `sign-out.sqlite` in the workspace, so a browser stays signed out over a restart and a deployment. The backend reads them once when it starts and decides from memory, so no request waits for that database.
+- **A sign-out that cannot be recorded fails** with HTTP 500, and the browser keeps its cookie and stays signed in.
+- **What stays possible:** the user signs out and signs in again, and only then an answer arrives to a request that another tab had under way from before the sign-out. The browser then holds the old cookie in the place of the new one. The backend refuses it, and the user signs in once more.
+- **Not covered:** signing a browser out from somewhere else, such as a phone that was lost. That takes a new token on the server, which signs every browser out.
 
 The desktop app and `npm run dev` use the header and never get a cookie. With no access token configured, the cookie is neither set nor read.
 
@@ -365,7 +391,7 @@ What the served page does with this:
 - **It starts as if signed in** and asks the backend nothing about it. A browser that signed in before goes straight to the app.
 - **A 401 with `WWW-Authenticate: TylerToken` brings up the token screen** in place of the app, at the start or at any later time. A 401 without that header is shown as the failed request it is.
 - **The token screen** takes the token in a password field, checks that it is 64 characters of `0` to `9` and `a` to `f`, and sends it once. The page keeps it in that field only and writes it to no storage.
-- **Settings has a Sign out button** on a served page only. Signing out cancels the requests that the page still has under way, and then asks the backend. An answer to one of them, such as a chat that is still running, would otherwise arrive later and set the cookie again. A chat that this cancelled is treated as cut off, so when signing out then fails, the page reads the conversation again. A request that another tab has under way is not cancelled.
+- **Settings has a Sign out button** on a served page only. Signing out cancels the requests that the page still has under way, and then asks the backend. The backend refuses the browser's cookie from then on, whichever tab a late answer belongs to, so the cancelling is not what keeps a signed-out browser out. It is there for the user's next sign-in: an answer to one of the page's own requests, such as a chat that is still running, could otherwise arrive after it and put the old cookie in the place of the new one. A chat that this cancelled is treated as cut off, so when signing out then fails, the page asks the backend what became of the message.
 
 The desktop app and browser development never show the token screen or the Sign out button, whatever the backend answers.
 

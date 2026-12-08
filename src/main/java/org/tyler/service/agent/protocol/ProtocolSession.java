@@ -44,6 +44,14 @@ public final class ProtocolSession {
         return state;
     }
 
+    /**
+     * Whether the latest run may have saved something: the ledger holds a write of it as confirmed,
+     * or as one whose end is not known. It stays as the run left it until the next run is accepted.
+     */
+    public boolean mayHaveSaved() {
+        return committed || uncertain;
+    }
+
     private ObjectNode decision() {
         return JsonNodeFactory.instance.objectNode().put("action", "accept").put("state", state)
                 .put("writeOutcome", uncertain ? "unknown" : committed ? "committed" : "none")

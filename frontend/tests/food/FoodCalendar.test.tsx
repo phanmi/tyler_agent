@@ -296,3 +296,43 @@ it('ignores a read that was started before the owner asked for the day again', a
   expect(screen.getByText('Eggs')).toBeTruthy()
   expect(screen.queryByText('Stale oats')).toBeNull()
 })
+
+// A chat answer can arrive while a confirmation is open. The owner then asks for the day again,
+// and the user can confirm before that read is back.
+it.each([
+  ['the record', () => recordButtons()[1], `Delete the record for "Pear" from ${A}?`, 2],
+  ['the day', () => dayButton(), `Delete all records for ${A}? This cannot be undone.`, A],
+] as const)('deletes %s that was confirmed while the day was being read again', async (_, opener, question, target) => {
+  const { rerender } = render(<FoodCalendar reloads={0} />)
+  await settle(reads[0], [food(1, 'Apple'), food(2, 'Pear')])
+  fireEvent.click(opener())
+
+  rerender(<FoodCalendar reloads={1} />)
+  // The confirmation stays open with its target while the list behind it is read again.
+  expect(screen.getByText(question)).toBeTruthy()
+  expect(screen.getByText('Loading...')).toBeTruthy()
+
+  confirm()
+  expect(dialog()).toBeNull()
+  expect(deletes.map((d) => d.target)).toEqual([target])
+
+  // The day is read anew after the delete, and shows what the server then has.
+  await finishDelete(0, true)
+  expect(reads).toHaveLength(3)
+  await settle(reads[2], [food(3, 'Eggs')])
+  expect(screen.getByText('Eggs')).toBeTruthy()
+  expect(screen.queryByText('Pear')).toBeNull()
+})
+
+it('deletes the confirmed record though the read of the day failed behind the open confirmation', async () => {
+  const { rerender } = render(<FoodCalendar reloads={0} />)
+  await settle(reads[0], [food(1, 'Apple')])
+  fireEvent.click(recordButtons()[0])
+  rerender(<FoodCalendar reloads={1} />)
+  await settle(reads[1], new Error('Server unavailable'))
+
+  confirm()
+
+  expect(dialog()).toBeNull()
+  expect(deletes.map((d) => d.target)).toEqual([1])
+})

@@ -41,10 +41,13 @@ class BackendReadinessIntegrationTest {
                 var history = client.send(HttpRequest.newBuilder(URI.create(base + "/api/agent/history")).GET().build(),
                         HttpResponse.BodyHandlers.ofString());
                 assertEquals(200, history.statusCode()); assertEquals("[]", history.body());
+                String body = "{\"messageId\":\"" + messageId() + "\",\"message\":\"test\"}";
                 var chat = client.send(HttpRequest.newBuilder(URI.create(base + "/api/agent/chat"))
-                        .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString("{\"message\":\"test\"}")).build(),
+                        .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build(),
                         HttpResponse.BodyHandlers.ofString());
                 assertEquals(400, chat.statusCode());
+                // The request is well formed, so the 400 is the missing key's.
+                assertTrue(chat.body().contains("API key is empty"), chat.body());
             }
         } finally {
             owner.destroyForcibly(); assertTrue(owner.waitFor(5, TimeUnit.SECONDS));

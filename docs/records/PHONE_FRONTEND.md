@@ -39,6 +39,20 @@ This tracker covers issue #123: running the frontend on iPhone and Android as a 
 | D25 | 2026-12-06 | The rollback of D24 brings the backend back first and the page last. The previous web folder is the only sign that a deployment was cut off, so it stays where it is until the backend step has ended, and a rollback that is cut off too is done again by the next deployment. This changes the order of D24. It is option A of the [finding on D24's fix](#2026-12-06-pr-c-the-sign-of-a-cut-off-deployment-stays-until-the-backend-is-back), decided in the same words once more. |
 | D26 | 2026-12-06 | The rollback of D24 waits for a backend of the image from before that already runs, as it waits for one that it started. It starts the image again when that backend does not answer. It is option A of the [finding on D25's fix](#2026-12-06-pr-c-the-recovery-waits-for-a-backend-that-already-runs), decided in the same words again. |
 | D27 | 2026-12-06 | A deployment that was cut off is finished by running the deployment again. Until then the host stays as it was left, and nothing on the host mends it by itself. The workflow that failed is the sign, and the next deployment first rolls back the one that was cut off (D23 to D26). This is the designed behaviour, and no follow-up issue comes out of PR C. It is option B of [the question of the follow-up issue](#2026-12-06-pr-c-a-deployment-that-was-cut-off-is-finished-by-the-next-one), decided in the word "B". |
+| D28 | 2026-12-07 | The [design for PR D](#pr-d) stands as it was proposed. The maintainer decided its four questions as A (D29 to D32) and had the design committed, in the words "A for all four, commit and push the design". The agent takes these words for the design's approval, and not for the start of step 20. The [execution record](#2026-12-07-pr-d-the-four-questions-are-decided) says why. |
+| D29 | 2026-12-07 | The backend keeps what it knows about a chat message in memory, for the newest 100 messages, and not over a restart. The number is the agent's, and the maintainer did not change it. That is option A of [Q5](#q5-to-q8-decided-as-d29-to-d32). |
+| D30 | 2026-12-07 | Whether a failed run may have saved something is taken from the session's ledger, for every way a run can end. That is option A of [Q6](#q5-to-q8-decided-as-d29-to-d32). |
+| D31 | 2026-12-07 | `App` forgets a given-back message once the message field has it. A draft is lost when the user leaves Chat, as before. That is option A of [Q7](#q5-to-q8-decided-as-d29-to-d32). |
+| D32 | 2026-12-07 | A chat request that arrives after the backend said that it does not know the message stays possible, and runs. That is option A of [Q8](#q5-to-q8-decided-as-d29-to-d32). |
+| D33 | 2026-12-07 | A write that Java refused keeps counting as one that may be saved. `saved` stays what the session's ledger holds (D30), and the ledger marks every write operation that failed as one whose end is not known. So the page warns about the Calendar for a message whose write a validator refused, where nothing was saved. It is option A of [the finding of step 20](#2026-12-07-pr-d-a-refused-write-still-counts-as-maybe-saved), decided in the words "A, commit and push step 20, then start step 21". |
+| D34 | 2026-12-07 | PR D resolves every open issue numbered 130 to 137: [#130](https://github.com/phanmi/tyler_agent/issues/130), [#132](https://github.com/phanmi/tyler_agent/issues/132), [#133](https://github.com/phanmi/tyler_agent/issues/133), [#134](https://github.com/phanmi/tyler_agent/issues/134), [#136](https://github.com/phanmi/tyler_agent/issues/136) and [#137](https://github.com/phanmi/tyler_agent/issues/137). The numbers 131 and 135 are merged PRs of this work. This widens D17 by #130, #136 and #137, and it takes the place of the small PR of its own that #136 was to get. The maintainer set it in the words "I want to make a requirement where all issues from 130 to 137 needs to be resolved by this pr". The [execution record](#2026-12-07-pr-d-it-resolves-every-open-issue-from-130-to-137) says what follows, and what in it is the agent's reading. |
+| D35 | 2026-12-07 | A question about a message that still waits when the page is shown again is cancelled and asked anew. So `useCutOffRecovery` does not stay as it is, which changes answer 7 of the [design for PR D](#pr-d). It is option A of [Q9](#q9-decided-as-d35), decided in the words "A, commit and push step 22, then start step 23". |
+| D36 | 2026-12-08 | The [design for signing out on the server](#pr-d-signing-out-on-the-server) is approved as it was proposed, in the words "all as proposed". The same words decided its three questions as A (D37 to D39). The agent takes them for the start of step 26 too, and not for a commit. The [execution record](#2026-12-08-pr-d-the-design-for-signing-out-is-approved) says why. |
+| D37 | 2026-12-08 | The cookie holds the token and the ID of its sign-in. This changes D4 in that one point: the token is still in the cookie, and it is still the proof. That is option A of [Q10](#q10-to-q12-decided-as-d37-to-d39). |
+| D38 | 2026-12-08 | The page keeps cancelling its own requests when it signs out. The server is what keeps a signed-out browser out. The cancelling keeps a late answer to the page's own requests from putting the old cookie in the place of a new sign-in's. That is option A of [Q11](#q10-to-q12-decided-as-d37-to-d39). |
+| D39 | 2026-12-08 | A late answer after the next sign-in stays possible. When the user signs out and signs in again, and only then an answer arrives to a request that another tab had under way from before the sign-out, the browser holds the old cookie, the server refuses it, and the user signs in once more. That is option A of [Q12](#q10-to-q12-decided-as-d37-to-d39). |
+| D40 | 2026-12-08 | In the food calendar, a delete that is confirmed while the day is being read again deletes what the confirmation names: the one record, or the records of the day. This decides the first acceptance criterion of [#136](https://github.com/phanmi/tyler_agent/issues/136), which left open whether such a confirm deletes or says that it did not. It is option A of [Q13](#q13-decided-as-d40). |
+| D41 | 2026-12-08 | The seven findings of the two reviews of PR D are decided as the agent proposed, in the words "all as proposed, post them and apply the fixes". Two of them leave what happens as it is: a question about a message keeps its request thread until the message's run has ended, and after a cancelled chat the reason for a failed run is not shown, which also reaches the desktop app. One changes a sentence of the [design for signing out](#pr-d-signing-out-on-the-server): after a sign-out that no answer confirmed, the page no longer says that the browser is still signed in. The [execution record](#2026-12-08-pr-d-the-pr-is-opened-and-the-two-reviews-are-decided) has each finding. |
 
 ### Points in #123 the maintainer has not confirmed
 
@@ -54,6 +68,82 @@ This tracker covers issue #123: running the frontend on iPhone and Android as a 
 ### Waiting for a decision
 
 Nothing is waiting.
+
+### Q13, decided as D40
+
+**Q13. A delete that is confirmed while the day is being read again.** The first acceptance criterion of [#136](https://github.com/phanmi/tyler_agent/issues/136) allows two outcomes: the confirm deletes what was captured, or it tells the user that nothing was deleted. The agent asked before [step 27](#2026-12-08-pr-d-step-27-the-food-calendars-two-faults) was built, and the maintainer chose A on 2026-12-08, by picking the option "A. Delete it" of the three.
+
+- **How it happens:** the user opens the confirmation for a record or for the day. A chat answer arrives, and the calendar reads the day again. The user confirms before that read is back.
+- **A. Delete it (chosen).** The confirmation holds the record's ID, or the date. The confirm deletes that, also while the day is being read again, and the day is then read anew.
+  - It is the smallest change: the confirm no longer asks whether the day is ready.
+  - "Delete all for this day" then also deletes a meal that the answer's run has just recorded and that the list had not shown yet. A confirm one moment before the answer arrives does the same without this change.
+- **B. Delete nothing, and say so.** The dialog closes, and the panel says that nothing was deleted because the day's records were being read again. The user looks at the new list and deletes again.
+  - Nothing is deleted from a list that the page knows to be out of date.
+  - It costs the user a second try, and the page a message of its own.
+- **C. Mixed.** One record is deleted as in A, because its ID is exact. "Delete all for this day" deletes nothing and says so as in B, because the day may hold a record that the user has not seen.
+  - It needs both paths and the tests of both.
+
+### Q10 to Q12, decided as D37 to D39
+
+The three questions of [the design for signing out on the server](#pr-d-signing-out-on-the-server). The maintainer chose A for each on 2026-12-08, in the words "all as proposed", and approved the design with them (D36). The agent had proposed A for each.
+
+**Q10. What the cookie holds.** #130 asks the design to say what becomes of D4.
+
+- **A. The token and the ID of the sign-in (chosen),** as answer 1 says. The token stays the proof, and the ID only says which sign-in a cookie belongs to. D4 changes in that one point.
+- **B. The ID and a keyed hash of it, and no longer the token.** The server makes the hash with the token as its key. So it still keeps no list of the sign-ins it gave out, and a new token still signs every browser out.
+  - The token is then in no browser. Someone who copies a cookie out of a phone holds that one sign-in, and signing that phone out ends the copy too. With A the copy holds the token, and only a new token ends it.
+  - It costs the hash and its tests, and D4 changes more. #130 leaves replacing the token out of its scope.
+
+**Q11. The page's own cancelling when it signs out.** #130 leaves it to the design whether it stays.
+
+- **A. It stays (chosen),** as answer 5 says. The page's code does not change but for a comment.
+- **B. It goes.** `api.ts` loses the signal that every request shares, what joins it to a request's own signal, and their tests.
+  - The page gets smaller, and a sign-out that fails no longer cuts a running chat off.
+  - The case of answer 6 can then happen with one tab: the user signs out while Tyler answers, signs in again before the answer arrives, and is asked for the token a second time.
+
+**Q12. A late answer after the next sign-in,** which is answer 6.
+
+- **A. It stays possible (chosen).** It takes a second tab with a request under way, and a sign-out and a new sign-in before that request is answered. It costs pasting the token once more.
+- **B. The server decides on the renewal when the answer is ready,** and not when the request arrives. The filter then holds every answer to a cookie request back until the work is done, and leaves the cookie off when the ID signed out meanwhile.
+  - It closes the case, but for the moment between that look and the answer leaving.
+  - Every answer to a phone's page is then kept in memory before it is sent. That changes the way of every request, for a case that costs one more sign-in.
+
+### Q9, decided as D35
+
+**Q9. A question about a message that never ends.** [Step 22](#2026-12-07-pr-d-step-22-the-page-asks-what-became-of-a-cut-off-message) found it. The maintainer chose A on 2026-12-07, in the words "A, commit and push step 22, then start step 23".
+
+- **How it happens:** the page asks what became of a message, and the question waits on the backend until the message's run has ended. The phone puts the page to sleep meanwhile, and leaves that request waiting for ever, as #132 fears for the chat request. Nothing ends it then: the screen stays at "Checking with the server what became of your message...", with a closed message field. Step 21 guards the chat request against this, and nothing guards the question.
+- **What is not new:** before step 22 the read of the conversation could be left waiting in the same way. It waited on the server for 30 seconds at most, and the question can wait as long as a run takes.
+- **What is not known:** whether a phone leaves a request waiting so at all ([Not known yet](#not-known-yet)).
+- **A. Cancel a question that still waits when the page is shown again, and ask anew (chosen),** as the page does with the chat request. Asking twice is safe, because the question starts no run. This changes `useCutOffRecovery`, which the [design](#pr-d) leaves as it is: a question that is under way becomes due again when the page is shown again, and the hook hands out a signal that cancels the request. The agent proposed this.
+- **B. Leave it.** Closing Tyler and opening it again ends it. The screen then shows the server's conversation, and nothing says what became of the message.
+
+### Q5 to Q8, decided as D29 to D32
+
+The four questions of [the design for PR D](#pr-d). The maintainer chose A for each on 2026-12-07, in the words "A for all four, commit and push the design". The maintainer was asked them as Q1 to Q4 of that design. The plan had a Q1 to Q4 already, so they are numbered on from there.
+
+**Q5. Where the backend keeps what it knows about a message.**
+
+- **A. In memory (chosen),** as answer 3 of the design says. After a restart the page is told that the backend cannot tell, and warns (the fifth row of answer 5's table).
+  - A restart between a message and the page's question takes a deployment or a crash while a phone's page waits. The page then warns and does not guess.
+- **B. On disk too:** a table in the SQLite database, through a new DAO. The backend then knows after a restart as well.
+  - An entry that is still running when the backend starts belongs to a run that the stop ended, and counts as failed with something maybe saved. The fifth row and `remembersForMs` go.
+  - It costs a DAO with its SQL and schema, their tests, and two writes for each chat.
+
+**Q6. What `saved` is taken from.**
+
+- **A. The session's ledger (chosen),** for every way a run can end. `PythonWorker` gets the one method of answer 7. The ledger is there, and it is exact.
+- **B. Whether the run started.** Every failed run that started counts as "something may be saved", and `PythonWorker` is not touched. A run that failed at the provider before any tool ran then warns about the Calendar too, and its message is not given back.
+
+**Q7. Who has the given-back text (#134).** The two ways are the issue's.
+
+- **A. `App` forgets the text once the composer has it (chosen),** as answer 6 says. A draft is lost when the user leaves Chat, as today.
+- **B. `App` owns the draft.** A draft then survives leaving Chat, given back or typed, which is a change that #134 does not ask for.
+
+**Q8. A chat request that arrives after the backend said "unknown".**
+
+- **A. It stays possible (chosen),** as answer 5 says. The page cancels its request before it asks, so the browser sends it no more. What is left is a request that was on its way already and that the question overtakes.
+- **B. The backend refuses it.** It makes an entry for an ID that it was asked about and did not know, and refuses a chat request that comes with that ID later. The question then changes something on the server, so it becomes a `POST`. "Did not reach the server" then also means that the message will not run.
 
 ### Q2 to Q4, decided as D19 to D21
 
@@ -119,13 +209,13 @@ The work is the four PRs A to D, and one more that has only the documents of ste
 - **A. Start in a browser and sign in.** It has the backend and frontend changes for signing in, and the Caddy setup for the development machine, so that the phones can be checked from this PR on.
 - **B. Phone layout.** It has the layout, the manifest and icons, and what the app does when a chat is cut off.
 - **C. Serving on the server.** Caddy on the server serves the built files beside `/api`, and a deploy ships them.
-- **D. One chat message, one run.** The backend can tell one chat message from another, so a message runs once however often its request arrives, and the page can ask what became of it. It addresses #132, #133 and #134, which came out of the reviews of PR B.
+- **D. One chat message, one run.** The backend can tell one chat message from another, so a message runs once however often its request arrives, and the page can ask what became of it. It addresses #132, #133 and #134, which came out of the reviews of PR B. It also resolves #130, #136 and #137 (D34): signing out on the server, two faults of the food calendar, and a development launcher that keeps running after it is stopped.
 
-Switching the server on is done by hand after the PRs of this work. It is not part of #123. That PR D is one of the PRs it waits for is the agent's reading of D17.
+Switching the server on is done by hand after the PRs of this work. It is not part of #123. PR D is one of the PRs it waits for: #130 is done before the server is switched on (D15), and PR D has #130 (D34).
 
 ## Designs to approve first
 
-PRs A, C and D each need a short design that the maintainer approves before the code is written.
+PRs A, C and D each need a short design that the maintainer approves before the code is written. PR D needs a second one, for signing out on the server (#130, step 25), which came into the PR with D34.
 
 ### PR A
 
@@ -222,13 +312,185 @@ It changes what a deploy ships. The design below was written in step 16, and the
 
 ### PR D
 
-It changes what the chat request holds. #132 has a candidate: the page sends a random ID with each message, and the backend remembers the IDs it has run. The design answers:
+It changes what the chat request holds, and adds one request beside it. The design below was written in step 19. Its four questions were decided as it proposed on 2026-12-07 ([D29 to D32](#q5-to-q8-decided-as-d29-to-d32)), and it stands here as it was proposed (D28). The [execution record](#2026-12-06-pr-d-step-19-the-design) says what in it is the agent's reading.
 
-- What a request gets that arrives a second time, also while the first run is still going.
-- How long the backend remembers an ID, and whether over a restart.
-- Whether the desktop app sends the ID too. It uses the same request.
-- How the page asks what became of one message, and what the backend can answer: not known, still running, answered, or failed after it saved something.
-- What the page does with that when the user comes back to a chat request that is still waiting (#132), and after a cut-off chat (#133).
+**How it is today.**
+
+- **The chat request** is `POST /api/agent/chat` with `{ "message": "..." }`. Nothing in it tells a repeat from a new message, so the backend runs every request that arrives.
+- **A run saves its exchange only when it succeeded.** A failed run leaves nothing in the conversation, also when it saved a meal first.
+- **After a cut-off chat the page reads the conversation.** It takes the message for answered when the conversation ends with the message's words and an answer. So it cannot tell a message that never arrived from one whose run failed, and the same words sent twice in a row look like one message.
+- **Java already knows what a run saved.** The session's ledger holds it for every run: nothing, something, or a write whose end is not known. One error text reads it today, the one of `MODEL_ANSWER_UNUSABLE`.
+
+**1. What the chat request holds, and who sends it.**
+
+- **The request becomes `{ "messageId": "...", "message": "..." }`.** The page makes the ID when the user presses Send, with `crypto.getRandomValues`: 32 lowercase hexadecimal characters, the form of the worker's session ID. One press of Send is one ID. A message that was given back and is sent again is a new press, and gets a new ID.
+- **The desktop app sends it too.** It uses the same `sendMessage`. So the backend has one way only: a request without an ID, or with one of another form, gets 400 and the name of the field, and no message runs without an ID. Such a request could come from a page that was loaded before this PR was deployed and is still open. The server is not switched on yet (D15), and the desktop app carries its own page.
+- **The check goes into a validator.** `ChatRequestValidator`, beside `FoodValidator`, holds it together with the blank-message check that the controller has today.
+- **The ID stays in Java.** The worker protocol, `contracts/agent/` and Python do not change.
+
+**2. What a request gets that arrives a second time.**
+
+- **The backend keeps one entry for each ID.** An entry is *running*, *answered* with the reply, or *failed* with the failure and with what the run saved. It changes once, from running to one of the other two.
+- **The first request with an ID makes the entry and runs the message,** through the conversation lane as today.
+- **A request whose ID has an entry starts no run.** It waits until the entry is no longer running, and then gets what the first request got: the same reply, or the same error with the same status. That is so while the first run waits in the queue, while it runs, and after it has ended.
+- **A failed entry stays failed.** A message that failed because the provider has no key fails again under the same ID. The user's next press of Send has a new ID, and runs.
+- **The entry is looked up before the queue.** So a repeat takes no place in the queue, and cannot be refused with `WORKER_BUSY` while the first run goes on.
+- **The backend does not compare the words.** Only a client that uses an ID twice could send other words with it, and the page makes a new ID for each press.
+
+**3. How long an entry is kept, and whether over a restart (D29).**
+
+- **In memory, the newest 100.** When a new entry would be the 101st, the oldest one that has ended is dropped. One that is still running is never dropped. The number is a named constant and the maintainer's to set. It has to be larger than the number of messages that arrive while one page waits for its answer.
+- **Not over a restart.** A backend that starts knows no ID.
+- **The backend says how far back its memory goes.** When it has no entry for an ID, its answer to the page's question (answer 4) says for how long it has kept every message it got: since it started, or since the entry that it dropped last was made. A page that sent its message inside that time knows that the message never arrived. A page that sent it before knows only that the backend cannot tell.
+- **On the desktop** the page and the backend start and stop together, so a page never asks a backend that started after it.
+
+**4. How the page asks what became of a message.**
+
+- **`GET /api/agent/chat/{messageId}`.** It never starts a run. It does not go through the conversation lane, so it waits behind no other message and takes no place in the queue.
+- **It has three answers,** each with status 200:
+
+  | Answer | When |
+  |---|---|
+  | `{ "state": "answered", "reply": "..." }` | The run ended with an answer, and the exchange is saved. |
+  | `{ "state": "failed", "saved": true }`, or `false` | The run ended without an answer, or the message failed before its run started. `saved` says whether something may be saved. |
+  | `{ "state": "unknown", "remembersForMs": ... }` | The backend has no entry for this ID. |
+
+- **For a message that still runs, the request waits** until the run has ended, and then gives one of the first two answers. So "still running" is not an answer that the page gets. The page needs the end of the run, and it has no timer that could ask again: `useCutOffRecovery` asks only when the user looks at the page. The wait is bounded as the chat request's is, by the wait in the queue and the run's time limit.
+- **`saved` is Java's own record (D30).** It comes from the session's ledger for that run, which picks the text of `MODEL_ANSWER_UNUSABLE` already. It is true when a write was confirmed, and when the end of a write is not known. `PythonWorker` gives it out for a run however it ended: by a failure from the worker, by a time limit, or by the loss of the worker. A message that failed before its run started saved nothing: no key, a full queue, or a wait in the queue that ran out.
+- **Anything else is no answer.** A status other than 200, or a body of another form, comes from a proxy or from a backend that is down. The page then knows nothing new, and asks again later.
+
+**5. What the page does.** Both cases go one way.
+
+- **A cut-off chat (#133).** The chat request ended without an answer of the backend's. Today that is a connection that failed, or a request that signing out cancelled. New: an answer that is not the backend's own counts too, such as a 502 or a 504 from a proxy. Every error of the backend carries its JSON error text, also the token filter's 401, and a proxy's error does not.
+- **Coming back to a request that still waits (#132).** When the page is shown again while a chat request waits, the page cancels that request, which makes it a cut-off chat. The backend does not notice a dropped request and finishes the run, as [step 13](#2026-12-01-pr-b-steps-10-to-13) showed. The page cancels first and asks afterwards, so the browser cannot send the request again by itself once the page has its answer.
+- **Then the page asks,** with the request of answer 4, as soon as it is visible. The message field stays closed until the answer is there, as today.
+
+  | The backend says | What the page does |
+  |---|---|
+  | answered | Shows the reply, as if the request had not been cut off, and reads the day's records again. |
+  | failed, and something may be saved | Says that Tyler could not finish the message, and that some of it may already be saved: check the Calendar before sending it again. The message stays in the conversation on the screen and is not put back in the field. Reads the day's records again. |
+  | failed, and nothing was saved | Says that Tyler could not finish the message and that nothing of it was saved. Puts it back in the field: sending it again cannot save anything twice. |
+  | unknown, and the message was sent inside the backend's memory | Says that the message did not reach the server. Puts it back in the field. |
+  | unknown, and the message was sent before the backend's memory | Reads the conversation and the day's records again, as after every cut-off chat today. Says that the server cannot tell what became of the message, and to check the conversation and the Calendar before sending it again. Puts it back in the field. |
+  | no answer | Stays as after a reload that failed today: says so, offers "Try again", and asks again when the page is shown or the network is back. Nothing is given back. |
+
+- **What goes:** `endsWithAnswerTo`, the guess from the text of the conversation. The conversation is read again only in the fifth row.
+- **A chat that is answered while the page is away** is not touched: no request waits when the page is shown again.
+- **What stays possible (D32):** a chat request that is still on its way when the backend answers "unknown", and arrives after that. It runs, and the page has given the message back. For that the request that was sent first has to reach the backend last.
+
+**6. A given-back message is shown once (#134, D31).** `App` forgets the text as soon as the composer has started with it. A composer that is mounted later starts empty, as it does for every draft today.
+
+**7. The classes, and what grows with the next feature.**
+
+- **Backend:**
+  - **`ChatMessageRuns`,** with its interface, is the one new class with state. It holds the entries of answer 2 and the limit of answer 3, and its comment says how an entry changes. `PythonAgentService` runs a message through it, and writes on the entry what the run saved, on the lane's thread, before the next run can start. `AgentController` reads an entry from it for the request of answer 4.
+  - **`IAgentService.ask`** takes the ID beside the message.
+  - **`ChatRequestValidator`** of answer 1.
+  - **`PythonWorker`** gets one method: what the ledger holds for the run that just ended (D30).
+- **Page:**
+  - **`api.ts`:** `sendMessage` takes the ID and a signal, and a new function asks what became of a message.
+  - **`cutOffOutcome.ts`** loses the guess. It gets the table of answer 5 as one function: from the backend's answer, and from how long ago the message was sent, to what the page does.
+  - **`useCutOffRecovery`** stays as it is. What it runs changes from reading the conversation to asking about the message.
+  - **A new hook in `components/chat/`** holds the message that is under way: its ID, its words, when it was sent, and the handle that cancels its request. So `App` does not grow.
+- **What grows with the next feature:** nothing. An entry holds an ID, a state, a reply, a failure and what was saved. It names no tool, no provider and no operation, so the 50th tool adds no line here. Which operations save something stays where it is decided today, in the session's ledger. A new kind of failure adds nothing either: a repeat gets the failure that the first request got, whatever it is.
+- **Not covered:** a second endpoint that needs the same guard, and more than one backend on one data volume, which the [deployment guide](../deployment/CLOUD_DEPLOYMENT.md#operating-rules) rules out.
+
+**8. How it is checked.**
+
+- **Backend, over HTTP with the real application and the real worker,** in `AgentPersistenceIntegrationTest`:
+  - the same request twice, the second after the first run has ended: one run, one exchange, one food record, and the same reply for both;
+  - the same request twice, the second while the first run is held: the same;
+  - the same words under two IDs: two runs;
+  - the question about a run that is held waits, and then gives the reply;
+  - a run that saved a meal and then failed: the question says failed and saved, and the repeat gets the first request's error;
+  - an ID that was never sent: unknown.
+- **Backend, class by class:** `ChatMessageRuns` (two threads with one ID make one run, the oldest ended entry is dropped and a running one is not, how far back the memory goes), `ChatRequestValidator`, the forms of the controller's requests and answers, and `PythonWorker`'s record for a run that ends by a failure, by a time limit and by the loss of the worker.
+- **Page, as UI tests:**
+  - a chat request that never ends, with the page taken away and brought back: the page ends with the backend's answer and an open message field. A chat that is answered in the usual way while the page is away is shown as usual;
+  - each row of the table of answer 5;
+  - the same words twice in a row, of which the second never arrived: the user gets it back;
+  - a 502 without the backend's error text as the answer to the chat request: the page asks, and shows no error;
+  - a question that gets no answer, and in the fifth row a conversation that could not be read: nothing is given back;
+  - the test of #134.
+- **Each of these tests is shown to fail without what it checks.**
+- **Step 24** tries Chrome through Caddy, and the PR says what was seen. **The PC check** is made on the last commit.
+- **Documents:** the developer guide's table of endpoints and its paragraph on a cut-off chat, the messages in [Use Tyler on a phone](../guides/PHONE.md) and what it says about the guess, and the session guide's row for `PythonAgentService`.
+
+### PR D: signing out on the server
+
+It gives each sign-in an ID, and has the server remember the IDs that signed out. The design below was written in step 25, for [#130](https://github.com/phanmi/tyler_agent/issues/130). The maintainer approved it on 2026-12-08 (D36), and decided its three questions as it proposed ([D37 to D39](#q10-to-q12-decided-as-d37-to-d39)). It stands here as it was approved. The [execution record](#2026-12-08-pr-d-step-26-the-server-remembers-who-signed-out) says where the code differs from it.
+
+**How it is today.**
+
+- **The cookie holds the token and nothing else** (D4). Every signed-in browser holds the same value, so the server cannot tell the cookie of a browser that signed out from any other.
+- **Signing out only tells the browser to drop the cookie.** The server keeps no record of it.
+- **Every cookie request renews the cookie** (D5). The filter puts the renewed cookie on the answer before the request is worked on. So an answer that arrives after a sign-out gives the browser a cookie that the server accepts. The page cancels its own requests to prevent that, and it cannot reach another tab's.
+
+**1. What the cookie holds (Q10).**
+
+- **The token and the ID of the sign-in,** as `<token>.<sign-in ID>`. The server makes the ID at random: 32 lowercase hexadecimal characters, the form of the worker's session ID.
+- **`POST /api/session` makes a new ID each time.** Two browsers have two IDs, and so have a browser and a home-screen app where the phone keeps their cookies apart. The tabs of one browser share the cookie, and with it the ID.
+- **A renewal keeps the ID.** The filter puts the ID that the request carried on the answer again, for another 90 days.
+- **The token stays the proof.** The ID proves nothing by itself. It says which sign-in a cookie belongs to. A new token on the server still signs every browser out.
+- **A cookie without an ID is refused.** That is the cookie of a browser that signed in before this change, and it gets the token screen once. Only phones that signed in to a development machine hold one, because the server is not switched on (D15).
+- **This changes D4** in one point: the cookie holds the token and the ID of its sign-in, where D4 has the token itself.
+
+**2. How the server remembers a sign-out.**
+
+- **A table of the IDs that signed out,** through a DAO, in a SQLite database of its own in the workspace. The workspace is on the server's data volume, so the table is there after a restart and after a deployment.
+- **A copy in memory decides.** The service reads the table once when the backend starts, and the filter asks the copy. So no request waits for the database, and none fails because the database could not be read.
+- **A sign-out writes the table first and the copy second.** When the write fails, the sign-out fails with the backend's error and the cookie is not expired. The page then says that the browser is still signed in, as it does today when signing out fails. (The review of PR D changed that sentence, by D41: the page says that the sign-out could not be confirmed, because an answer that is lost after the write leaves a browser that the server has signed out.)
+- **An ID is kept for good.** One sign-out adds one row of 32 characters, and nothing removes a row. The token in a cookie has no end, so a cookie with that ID can turn up for as long as the token is the same.
+- **The model's file tools cannot reach the database.** The service names it as a file of the application's own (`IApplicationOwnedFiles`).
+- **The desktop app gets the empty database too.** It never writes to it, because it signs no browser in.
+
+**3. What the filter and the two endpoints do.**
+
+- **The filter** takes a cookie as before: the token in it must match, and the server's own page must have started the request. New: the cookie's ID must not have signed out. A cookie whose ID signed out gets the same 401 as every refusal, with a log line of its own.
+- **That 401 sets no cookie.** An answer that expired the cookie could arrive after the user's next sign-in, and would remove the new cookie.
+- **`DELETE /api/session`** records the ID of the cookie that the request carried, and then expires the cookie. A caller that proved the token in the header and carries no cookie has no ID to record, and gets the expired cookie as today.
+- **`POST /api/session`** puts a new ID in the cookie, and is otherwise as today.
+
+**4. What becomes of a late answer.** Tab B has a chat under way, and the user signs out in tab A.
+
+1. The filter accepted tab B's request before the sign-out and put the renewed cookie on its answer. That cookie holds the ID of the browser's sign-in.
+2. Tab A's `DELETE /api/session` records that ID and expires the cookie.
+3. Tab B's answer arrives, and the browser holds the cookie again.
+4. The next request with it is refused, because its ID signed out. A request with the cookie as the browser held it before is refused for the same reason.
+
+The same holds for a late answer to the signing-out tab's own request, which is the second case of #130.
+
+**5. What the page does (Q11).** It stays as it is, and keeps cancelling its requests when it signs out.
+
+- **The cancelling no longer keeps a signed-out browser out.** The server does that.
+- **It still does one thing.** After a sign-out and a new sign-in, no late answer to this page's own requests can put the old cookie in the place of the new one.
+- **The comment in `api.ts`** then gives that reason, and no other code of the page changes.
+
+**6. What stays possible (Q12).** The user signs out and signs in again, and only then the answer arrives to a request that another tab had under way from before the sign-out. The browser then holds the old cookie in place of the new one.
+
+- **Nothing is accepted that should not be.** The server refuses the old cookie, the page shows the token screen, and the user pastes the token once more.
+- **The case is new with this design.** Today such an answer sets a cookie that the server accepts, which is the fault that #130 is about.
+
+**7. The classes, and what grows with the next feature.**
+
+- **`AccessTokenCookie`** makes the cookie's value from the token and an ID, and reads the ID from a request's cookie. A value of another form is not the cookie.
+- **`ISignInService`, with `SignInService`,** in `service/session`. It makes a new ID, records a sign-out, and says whether an ID signed out. It is the one new class with state, the copy of answer 2, and its comment says how the copy changes: it grows by one ID on a sign-out, after the table has that ID.
+- **`ISignOutDAO`, with `SignOutDAOSqlite`,** in `dao/session`, with its SQL under `db/sign_out/`. It adds an ID and reads them all. Its database has a configuration class of its own, and its file name is a setting with a default, as the food and workout databases have.
+- **`ApiAccessTokenFilter`** asks the service about the ID of a cookie that it would accept. **`SessionController`** uses the service for the two endpoints.
+- **What grows with the next feature:** nothing. The filter has no list of paths, so a new endpoint is covered as it stands. The table grows by a row for a sign-out, and not for an endpoint, a tool or a service.
+- **Not covered:** signing a browser out from somewhere else, such as a phone that was lost. That still takes a new token. Also more than one backend on one data volume, which the [deployment guide](../deployment/CLOUD_DEPLOYMENT.md#operating-rules) rules out.
+
+**8. How it is checked.**
+
+- **Over HTTP with the real application and the real worker,** as `AgentPersistenceIntegrationTest` does. The test plays the browser: it holds the cookie that the last answer set.
+  - A chat with the cookie is held in its run. `DELETE /api/session` follows, and then the chat's answer. The server refuses the cookie as it was before the sign-out, and the cookie that the late answer set. This is the test that #130 asks for.
+  - Of two sign-ins, signing one out leaves the other accepted.
+  - A browser signs out, and the application is stopped and started again on the same workspace. The cookie is still refused, and the cookie of another sign-in is still accepted.
+- **Class by class:** the DAO against a temporary database, the service, the cookie's value and what is read from it, the filter, and the controller, with a sign-out whose write fails.
+- **Each of these tests is shown to fail without what it checks.**
+- **In Chrome with two tabs,** through Caddy and against the real backend, on the development machine: the check of [2026-11-29](#2026-11-29-pr-a-the-other-tab-goes-to-130) is made again. It is a check by hand, and CI does not run it.
+- **The page's tests** stay as they are, because the page's code does not change.
+- **Documents:** the developer guide's lines on the cookie and on signing out, which lose that a request of another tab is not covered, and its settings. [Use Tyler on a phone](../guides/PHONE.md) loses the advice to close Tyler's other tabs first.
 
 ## The PC check
 
@@ -285,7 +547,7 @@ The PR's Verification section records the three results, and names the Windows v
 
 ### PR D: one chat message, one run
 
-These steps are the agent's draft from the three issues. The issues have the acceptance criteria.
+These steps are the agent's draft from the six issues that PR D resolves (D17, D34). The issues have the acceptance criteria. Those of #136 and #137 are the agent's draft, and the maintainer has not confirmed them, but for the first of #136, which D40 decides. Steps 25 to 28 came with D34, and their order is the agent's draft too.
 
 | | Step | Needs the maintainer |
 |---|---|---|
@@ -295,6 +557,10 @@ These steps are the agent's draft from the three issues. The issues have the acc
 | 22 | After a cut-off chat, decide what became of the message from what the server says about that one message, and not from the text of the conversation (#133). The developer guide and the [user guide](../guides/PHONE.md) then lose what they say about the guess. | |
 | 23 | Show a message that was given back in the message field once (#134). | |
 | 24 | Try through Caddy whether Chrome sends a chat request again when its connection breaks, and say in the PR what was seen (#132). | |
+| 25 | Write the design for signing out on the server (#130). It says what becomes of D4, and whether the page's own cancelling of its requests stays. | Approval |
+| 26 | In the backend, refuse after a sign-out what the browser held and what a late answer gives it, whichever tab the answer belongs to, and also after a restart. Every other signed-in browser stays signed in (#130). The developer guide and the [user guide](../guides/PHONE.md) then lose what they say about another tab. | |
+| 27 | In the food calendar, have a confirmed delete either delete what was confirmed or say that it did not. By D40 it deletes. Read the shown day again after a chat answer that is an error (#136). | |
+| 28 | Have the development launcher end when it is stopped while its front server starts, with no server left listening (#137). | |
 | PC | **[The PC check](#the-pc-check), mandatory:** the desktop app still runs on a PC with this PR's changes. | |
 
 ### For every PR
@@ -311,7 +577,7 @@ These steps are the agent's draft from the three issues. The issues have the acc
 | The app's address opens Tyler in the three browsers. | 5, 7, 17 |
 | Tyler can be added to the home screen with its own name and icon, and opens without the address bar. | 12 |
 | The first open asks for the token. The right token opens Tyler and is not asked for again. A wrong one is refused. | 3, 6 |
-| The user can sign the phone out from inside the app. | 3, 6, and #130 for a request from another tab (D15) |
+| The user can sign the phone out from inside the app. | 3, 6, and in PR D: 26 for a request from another tab (#130, D15) |
 | The app asks for the token again when the server no longer accepts what the phone holds. | 6 |
 | **Keeping the token** | |
 | The token is in an `HttpOnly`, `Secure` cookie, and not in the browser's storage. | 3 |
@@ -338,12 +604,14 @@ These steps are the agent's draft from the three issues. The issues have the acc
 | The docs say which phones are supported, how to add Tyler to the home screen, how to sign in, and what to do when the token is replaced. | 14 |
 | The docs say how to serve the app to a phone from the development machine. | 8 |
 
+Steps 27 and 28 cover no criterion of #123. They are in PR D by D34, and #136 and #137 have their criteria.
+
 ## What only the maintainer can do
 
-- **Approve the three designs,** in steps 2, 16 and 19.
+- **Approve the designs,** in steps 2, 16, 19 and 25.
 - **Check on the real phones,** in steps 9 and 15. That includes installing the root certificate of Caddy's local certificate authority on each phone.
 - **Decide each review finding.**
-- **Switch the server on,** after the PRs of this work and #130 (D15). [The split](#the-split) says how PR D is read here.
+- **Switch the server on,** after the PRs of this work. #130 is in the last of them, PR D (D15, D34).
 
 ## Not known yet
 
@@ -352,7 +620,7 @@ Step 15 was reported as good on 2026-12-03, with no detail. The entries below th
 - **Whether adding Tyler to the home screen from the development machine behaves as it will from the server.** The development machine has a private certificate, and Android may treat such a site differently when it is added to the home screen. Only the phones can show it, once step 12 has added the manifest. The answer decides whether step 15 can be done in full before the server is switched on.
 - **How Safari on an iPhone treats the on-screen keyboard.** Chrome on Android makes the page shorter, as the viewport tag asks, from version 108. Samsung Internet is built on the same engine, and whether it does the same is for the check on the Galaxy. Safari does not follow that tag. It moves the page so that the field in use shows, and whether that leaves the chat usable is for the first check on an iPhone. No code was written for Safari without a phone to try it on.
 - **Whether a phone leaves a chat request waiting for ever when it puts the page to sleep.** Step 13 acts when the request fails. A request that never ends would leave the screen at "Thinking...". Step 15 finds out, by locking the phone while Tyler answers. What the page does about such a request is for [#132](https://github.com/phanmi/tyler_agent/issues/132) (D16).
-- **Whether a browser sends a chat request a second time by itself when it comes through Caddy.** Chrome did so against a stand-in backend that broke a connection Chrome had used before. The [record of step 13](#2026-12-01-pr-b-steps-10-to-13) has the detail. [#132](https://github.com/phanmi/tyler_agent/issues/132) is for the backend to run such a message once, and it asks for this to be tried.
+- **Whether a phone's browser sends a chat request a second time by itself.** Chrome on the development machine does so through Caddy when its connection to Caddy breaks, as [step 24](#2026-12-07-pr-d-step-24-chrome-through-caddy) saw. It was not tried on a phone, in Samsung Internet or Safari, or over HTTP/3. The backend runs a message once for each ID, whichever browser sends it twice.
 - **What page width the Galaxy reports.** The layout was looked at for 360, 384 and 412 pixels.
 - **When an iPhone is checked, and which one.** D14 leaves the iPhone out of step 9 for now. Step 15 asks for an iPhone again.
 - **Whether signing in works in Safari on an iPhone.** The sign-in of PR A was run in Chromium on the development machine and in the Galaxy's two browsers, which are built on the same engine. It was run in no Safari.
@@ -1212,3 +1480,480 @@ The automated review of the head with D26's fix raised finding 4 of the entry be
 - **The review of the head with the held backend found no issues,** and CI passed on that head.
 - **#123's criterion:** as the agent reads D27, PR C leaves nothing of "A deploy ships the frontend and the backend together, and a rollback restores both" to a later PR. The tick in #123 is the maintainer's.
 - **Still not run:** anything on AWS, and part 1 of the PC check.
+
+### 2026-12-06 PR D: step 19, the design
+
+PR C is merged (#138). The automated review of its last commit found nothing, and CI passed on it. The [design for PR D](#pr-d) is written and waits for the maintainer's approval. No code is written.
+
+- **What was read for it:** the three issues, the chat's way through the backend (`AgentController`, `PythonAgentService`, `ConversationLane`, `PythonWorker`, `ProtocolSession`, `ProtocolFailures`, the exception handlers), the page's side (`api.ts`, `App.tsx`, `useCutOffRecovery`, `cutOffOutcome.ts`, `MessageInput`), the session guide, and of the two standards the rules that the issues name and the sections on services, exceptions, the worker and tests. The standards are read in full before the code is written.
+- **What the design proposes, in short:** the page sends a random ID with each message. The backend keeps an entry for each ID and runs an ID once, and a repeat gets what the first request got. A new request, `GET /api/agent/chat/{messageId}`, tells the page what became of one message, and waits while that message runs. After a cut-off chat, and when the user comes back to a request that still waits, the page asks with it and no longer reads the conversation for the answer.
+- **It has four questions,** which are under [Q5 to Q8](#q5-to-q8-decided-as-d29-to-d32) since they were decided: where the entries are kept (Q5), what `saved` is taken from (Q6), who has the given-back text (Q7), and a chat request that arrives after the backend said "unknown" (Q8). Each has a proposal.
+- **Where the design leaves the plan's draft:**
+  - The plan's question lists "still running" among the backend's answers. In the design the request waits for the run's end, so the page never gets that answer.
+  - The plan lists "not known" as one answer. The design splits it in two on the page, by whether the message was sent inside the backend's memory.
+- **The agent's reading, and not checked by a run:**
+  - That every error of the backend carries the JSON error text was read in the handlers and in the token filter. What Caddy sends with its own 502 and 504 was not looked at. Step 24 has Caddy running and can show it.
+  - That cancelling a request keeps Chrome from sending it again by itself is taken from how `fetch` is specified, and was not tried. Step 24 can show that too.
+  - The number 100 of answer 3 is the agent's, and the maintainer's to set.
+- **Found on the way, and not part of the three issues:** a chat that was not cut off and whose run failed after it saved something gets the usual text of its failure. Only `MODEL_ANSWER_UNUSABLE` has a text that warns. A run that passes its time limit, for example, ends as a `ProtocolException`, for which no handler is written, so the page shows "Internal server error. Please try again later", also when a meal was saved. This was read in the code and not tried. With Q6 decided as A the backend knows what such a run saved, and the text could warn. The design does not do that, because none of the three issues asks for it.
+
+### 2026-12-07 PR D: the four questions are decided
+
+- **The questions:** the design was put to the maintainer with its four questions. Each had two options, and the agent proposed A for each. The maintainer was asked them as Q1 to Q4. The plan had a Q1 to Q4 already, so they are [Q5 to Q8](#q5-to-q8-decided-as-d29-to-d32) in this record.
+- **Decided:** A for each (D29 to D32), in the words "A for all four, commit and push the design".
+- **The agent's reading of these words (D28):** they decide the four questions and have the design committed. The questions were all that the design left open, so the agent takes the words for the design's approval too. They do not name step 20, so no code is written until the maintainer says so.
+- **What the maintainer was told with the questions, and did not change:**
+  - the number 100 of answer 3, which the agent named as its own;
+  - that the backend refuses a chat request without an ID;
+  - that the page's question waits while the message runs.
+- **Found on the way:** the failure texts that do not warn after a save, of the entry before this one, were put to the maintainer with the questions, to be taken into PR D on the maintainer's word. The answer names the four questions only. So PR D leaves those texts as they are, and the agent opened no issue for them.
+- **What was changed:** this record only. The questions moved from the end of the design to the decisions, with the chosen option marked, and the design names the decisions where it named the questions.
+- **Still not checked by a run:** what Caddy sends with its own 502 and 504, and that Chrome does not send a cancelled request again. Step 24 can show both.
+
+Step 20 is next. It waits for the maintainer's word.
+
+### 2026-12-07 PR D: step 20, the backend runs a message once
+
+The maintainer started the step with the words "start step 20". The backend now takes an ID with each chat request, runs an ID once, and tells what became of one message.
+
+- **Read first:** the backend standards in full, and the frontend standards before the one changed line in the packaged app's smoke test.
+- **What was built,** as the [design](#pr-d) names it:
+  - **`ChatRequestValidator`** refuses a chat request without an ID of 32 lowercase hexadecimal characters and names the field. It also holds the blank-message check that the controller had.
+  - **`ChatMessageRuns`,** behind `IChatMessageRuns`, keeps the entries, and its comment says how an entry changes. `ChatMessageOutcome` is the form in which it tells what became of a message: answered, failed, or unknown.
+  - **`PythonAgentService.ask`** takes the ID and runs the message through `ChatMessageRuns`, which is asked before the lane. When a run fails, the lane's thread asks the worker whether the run may have saved something, and notes that on the entry before the lane takes the next message.
+  - **`PythonWorker.latestRunMayHaveSaved`** is the one new method of D30. It reads the session's ledger through the new `ProtocolSession.mayHaveSaved`, and it says no for a call that started no run.
+  - **`AgentController`** answers `GET /api/agent/chat/{messageId}`.
+  - **Unchanged:** the worker protocol, `contracts/agent/` and Python.
+- **What the design left open, and the agent chose:**
+  - **The ID of the question is not checked for its form.** The chat request refuses an ID of another form, so such an ID can have no entry, and the answer is "unknown". A 400 would be no answer to the page, which would then ask again each time the user comes back.
+  - **A repeat or a question whose thread is interrupted while it waits** gives up with `REQUEST_CANCELLED`, as a request does that waits for the lane. A thread is interrupted when the server stops.
+  - **A run that ends with an `Error`,** such as memory that ran out, ends its entry as failed. Without that, every repeat and every question about the message would wait for ever.
+  - **"The same words under two IDs: two runs"** got no test of its own. `equalFoodEntriesAppendHaveStableIdsAndSupportCalendarDeletion` sends one message twice and expects two food records, and since this step each of the two requests has its own ID.
+- **Found on the way:**
+  - **A write that Java refused counts as "may be saved".** The ledger marks every write operation that failed as one whose end is not known, also when a validator refused it before anything was written. `WorkerMessages` gives the reason: a thrown exception does not prove a rollback. So the question says `"saved": true` for a `recordFood` with a negative amount, where nothing was saved. The ledger did this before PR D, and D30 takes `saved` from it. With step 22 the page will then tell the user to check the Calendar where there is nothing to find. This was put to the maintainer with the report of the step, and is [decided as D33](#2026-12-07-pr-d-a-refused-write-still-counts-as-maybe-saved).
+  - **Two more senders of the chat request,** which the design did not name. One is `src/main/resources/static/index.html`, a page that no document mentions. The other is the packaged app's smoke test, `desktop-smoke.cjs`, which without an ID would wait for a write that never comes. Both send an ID now.
+  - **Two tests would have passed for the wrong reason.** `BackendReadinessIntegrationTest` and `httpChatHistoryAndClearContractsRemainCompatible` expect 400 for a provider without a key. A request without an ID gets 400 too. Both send an ID now and check the text of the error.
+  - **The page sends no ID before step 21.** On this step alone the app's chat gets 400. The UI tests answer in the backend's place, so they do not show it.
+- **How it was checked:**
+  - **`mvn clean test`:** 998 tests, no failure, 5 skipped. The skipped ones are in four classes that this step does not touch.
+  - **Each new check was shown to fail without its code.** 23 changes were made to the code, one at a time, and taken back. Each made the tests fail that are written for it:
+    - in `ChatMessageRuns`: every request runs, every ID finds the first entry, the question does not wait, nothing is dropped, an entry that runs is dropped too, the start of the memory is not moved, "unknown" carries no time, an `Error` does not end the entry, a noted save is left out, an interrupted wait fails in another way;
+    - in the validator, the controller and the configuration: the ID is not checked, the blank message is not checked, the missing request is not checked, the ID is not passed to the service, the empty fields of an answer are sent, `ChatMessageRuns` is no bean;
+    - in the ledger's read: `ProtocolSession` does not count a write whose end is not known, the worker does not empty its ledger at a call, the worker never reads it;
+    - over HTTP with the real worker: every request runs (the two new tests of a repeat fail, and two older ones), the service notes no save (ten tests fail), the question does not wait (its new test fails), the worker does not empty its ledger (the request that was refused after a time limit says "saved").
+  - **`npm run check`,** for the line in the smoke test: 146 UI tests and the script tests passed, and the build ran.
+  - **The Python checks,** though nothing of Python changed: 1,009 tests passed and 1 was skipped, with the format, lint and type checks clean.
+  - **The links** of the documents.
+- **Not checked:**
+  - The packaged app's smoke test was not run on this machine. CI's "Windows packaged smoke" job runs it.
+  - The PC check. It is made on the PR's last commit.
+- **Documents:** the developer guide's table of endpoints, and the session guide's rows for `PythonAgentService`, `ChatMessageRuns` and `PythonWorker`. The developer guide's paragraph on a cut-off chat and the [user guide](../guides/PHONE.md) stay as they are until the page sends the ID and asks the server (steps 21 and 22).
+
+### 2026-12-07 PR D: a refused write still counts as maybe saved
+
+- **The finding** is the first one that [step 20](#2026-12-07-pr-d-step-20-the-backend-runs-a-message-once) found on the way: the question says `"saved": true` for a message whose write a validator refused.
+- **The options:**
+  - **A. Leave it.** The answer is wrong to the safe side only: it warns where nothing was saved, and never says "nothing saved" where something was. The agent proposed this.
+  - **B. Count a validator's refusal as "nothing saved".** That changes the `writeOutcome` that the bridge sends to Python with a failed operation, so it changes the worker's contract and its fixtures on both sides, and would need a design of its own.
+- **Decided:** A (D33), in the words "A, commit and push step 20, then start step 21".
+- **What follows:** no code changes. Step 20 is committed and pushed on these words, and step 21 starts.
+
+### 2026-12-07 PR D: step 21, the page sends the ID and settles a request that still waits
+
+The page now sends an ID with each message, and it cancels a chat request that still waits when the user comes back to the page.
+
+- **What was built:**
+  - **`sendMessage`** takes the message's ID and a signal that cancels the request. A request that its caller cancelled ends as a cut-off chat, as one that signing out cancelled does.
+  - **`useMessageUnderWay`,** the new hook in `components/chat/`, makes the ID with `crypto.getRandomValues`, a new one for each press of Send. It holds the message that was sent last and the handle that cancels its request, and it cancels that request when the page is shown again. Its comment says how its state changes.
+  - **`App`** sends through the hook and no longer keeps the text of the cut-off message itself.
+- **Where the step ends, as the agent reads the plan:** after the cancelling, the page finds out from the server as it did after every cut-off chat before: it reads the conversation again and guesses from its end. The question about the one message, `GET /api/agent/chat/{messageId}`, takes the guess's place in step 22, for both cases at once, because the design has them go one way. So `api.ts` has no function for the question yet, and the hook does not hold yet when the message was sent. Step 22 is the first to use either.
+- **What the user sees between this step and step 22:** a user who leaves the page during a run and comes back before the answer has the request cancelled, though its answer would have come. The screen then shows the server's conversation, with the answer in it, under the line "The connection was lost while Tyler was answering". No connection was lost in that case. With step 22 the reply is shown as usual. The desktop app's window may do the same when it is minimized and brought back during a run. That was not tried.
+- **Found on the way:** in the UI tests' environment, the reason that an `AbortController` makes by itself is not an instance of the page's `DOMException`. A throwaway test showed it. `sendMessage` knows a cancelled request by that class. So the API test for a request that its caller cancels names the reason itself, and no test here runs a browser's own reason through `sendMessage`. The App tests put a stand-in in `sendMessage`'s place.
+- **How it was checked:**
+  - **`npm run check`:** 152 UI tests in 13 files and the script tests passed, with the format, lint and type checks clean, and the build ran.
+  - **Each new test was shown to fail without its code.** Seven changes were made to the code, one at a time, and taken back: the request carries no ID, the signal is not passed on, the request is not cancelled when the page is shown again, the request is cancelled when the page goes away, every message gets one ID, the ID is too short, the hook keeps the first message.
+  - **The links** of the documents.
+  - **The Java and Python checks** were not run again. Nothing of theirs changed since their run for step 20.
+- **Not checked:**
+  - The page against the real backend. The UI tests answer in the backend's place, and they hold the ID to the validator's form, 32 lowercase hexadecimal characters. The PC check runs the real pair.
+  - A real browser: that it reports the page as shown again when the user comes back, and that its own reason for a cancelled request is taken for a cut-off chat. Step 24 and the PC check can show both.
+- **Documents:** the developer guide says that each message has its own ID and who cancels a chat request, and it no longer lists the two cases of #132 as not covered. The [user guide](../guides/PHONE.md) has nothing on a screen that stays at "Thinking...", so it did not change.
+
+Step 22 is next.
+
+### 2026-12-07 PR D: it resolves every open issue from 130 to 137
+
+- **The requirement** is the maintainer's, in the words "I want to make a requirement where all issues from 130 to 137 needs to be resolved by this pr". It is D34.
+- **What the numbers are:** six open issues, #130, #132, #133, #134, #136 and #137. The numbers 131 and 135 are PRs of this work, and both are merged.
+- **What PR D had before:** #132, #133 and #134 (D17).
+- **What is new in it:**
+  - **#130,** signing out on the server. D15 put it before the server is switched on, and named no PR for it. The issue asks for a design first, which says what becomes of D4. It is the largest of the three: it changes what the cookie holds and what the filter checks, and the server keeps something over a restart.
+  - **#136,** the two faults of the food calendar. It was to get a small PR of its own, by [the decision of 2026-12-02](#2026-12-02-step-14-a-second-review-and-the-findings-are-decided). D34 takes that PR's place.
+  - **#137,** the development launcher that keeps running. It had low priority, and no PR was named for it.
+- **What changed in the plan:** steps 25 to 28, one more design to approve (step 25), the row of the sign-out criterion in [the table of #123's criteria](#how-the-steps-cover-123), and [the split](#the-split).
+- **The agent's reading, and not the maintainer's words:**
+  - **"Resolved"** is read as: the PR meets the acceptance criteria of each of the six issues, and its description names each with a closing word, so that merging the PR closes them.
+  - **The order of steps 25 to 28.** Only step 26 waits for another one: step 25 and its approval. Step 27 changes `handleSend` in `App`, which steps 22 and 23 change too, so it comes after them.
+  - **The acceptance criteria of #136 and #137** are the agent's draft in the issues. They are taken as they stand until the maintainer changes them.
+- **To keep in view for step 25:** steps 21 and 22 count a chat request that signing out cancelled as a cut-off chat. #130 leaves it to its design whether the page keeps cancelling its requests when it signs out.
+- **Not done:** no issue was changed. The text of #136 still speaks of a small PR of its own.
+- **The name of the PR,** "One chat message, one run", no longer says all that the PR holds. Its title is chosen when the PR is opened.
+
+Step 22 is still next.
+
+### 2026-12-07 PR D: step 22, the page asks what became of a cut-off message
+
+The maintainer started the step with the words "commit and push step 21, then start step 22". Step 21 and D34 were committed and pushed on these words, as two commits. After a cut-off chat the page now asks the backend what became of that one message, and no longer guesses from the text of the conversation.
+
+- **What was built:**
+  - **`loadMessageOutcome`** in `api.ts` sends `GET /api/agent/chat/{messageId}` and checks the form of the answer. Anything but one of the backend's three answers fails.
+  - **`sendMessage`** takes an error without the backend's own text for a cut-off chat. Every error of the backend has the form `{ "error": "..." }`, also the token filter's 401. A proxy's 502 or 504 does not.
+  - **`cutOffOutcome.ts`** has the table of answer 5 as one function, `settleCutOff`. It goes from the backend's answer, and from how long ago the message was sent, to four things: what is shown, whether the message is given back, and whether the records and the conversation are read again. `endsWithAnswerTo` is gone.
+  - **`useMessageUnderWay`** also holds when the message was sent.
+  - **`App`** asks, and does what the table says. It reads the conversation again in the fifth row only.
+  - **`useCutOffRecovery`** is as it was, but for its comment.
+- **What the design left open, and the agent chose:**
+  - **The words of the lines.** The design says what each line tells the user. The [user guide](../guides/PHONE.md#when-the-connection-is-lost-during-a-chat) lists them as they are.
+  - **The two lines of the recovery itself are new too.** The old ones spoke of a lost connection and of loading the conversation. Now the page may have cancelled the request itself, and it asks a question. They read "Checking with the server what became of your message..." and "Tyler could not find out what became of your message."
+  - **A message that is given back also stays in the conversation on the screen,** in the third and the fourth row. The design says that it stays in the second row, and says nothing for these two. In the fifth row the server's conversation takes the place of the one on the screen, as it did after every cut-off chat before.
+  - **The edge of the backend's memory.** A message that was sent exactly as long ago as the backend remembers counts as sent before that time, so the page says that the server cannot tell.
+  - **The page's wall clock says how long ago the message was sent.** A clock that stands still while the phone sleeps would make an old message look new. The time that the backend's answer travels makes the message look a little older, which errs towards "cannot tell".
+  - **An answer with status 200 that is no JSON** stays the error that it was. The agent knows of no proxy that answers a chat request so.
+- **What the user sees now** when coming back during a run that is doing well: the request is cancelled, the line "Checking with the server what became of your message..." stands until the run has ended, and then the reply is shown as usual. The desktop app's window may do the same when it is minimized and brought back during a run. That was not tried.
+- **Found on the way:**
+  - **A question that never ends** has nothing that ends it. It was put to the maintainer as [Q9](#q9-decided-as-d35) with the report of the step.
+  - **The line of the second row names the Calendar only,** as the design does, and as the backend's own error does. `saved` is also true for a workout plan and for a file. The user guide names the place to look for each of the three.
+  - **A test of signing out** had the page read the conversation again after a sign-out that failed (`SessionGate.test.tsx`). It now has the backend answer the question.
+- **How it was checked:**
+  - **`npm run check`:** 168 UI tests in 14 files and the script tests passed, with the format, lint and type checks clean, and the build ran.
+  - **The page's tests of answer 8 of the design,** but for the one of #134, which is step 23:
+    - a chat request that never ends, with the page taken away and brought back, and a chat that is answered while the page is away (`ChatCutOff.test.tsx`);
+    - each row of the table. The fourth row is the test of the same words twice, of which the second never arrived. The fifth row runs with a conversation that ends with the same words and an answer, and with an empty one, as the backend gives when it cannot read the saved one;
+    - a 502 without a body as the answer to the chat request, with the page's own HTTP layer and a stand-in for `fetch` (`ChatProxyAnswer.test.tsx`), and a 504 with an HTML page (`api.test.ts`);
+    - a question that gets no answer, and in the fifth row a conversation whose read fails: nothing is given back, and the question is asked again.
+  - **Each new test was shown to fail without its code.** 26 changes were made to the code, one at a time, and taken back:
+    - in `api.ts`: a proxy's error is a refusal, the question goes out without the ID, the status of its answer is not checked, each of the three answers is taken without its field, a body of another form is taken;
+    - in the table: each row with one of its four parts changed where a test names that part, the flag `saved` not read, the edge of the memory counted as inside it, and no message counted as inside it;
+    - in `App` and the hook: the question asks about another ID, the message counts as sent just now, the time of sending is taken for the time since, a conversation that cannot be read counts as empty, the conversation is read in every row, the server's conversation is not shown, nothing is shown, the hook keeps no time.
+  - **One of the 26 showed a weak test.** With "the server's conversation is not shown", one of the two cases of the fifth row still passed. The test got one more check, and the change was made again: both cases fail now.
+  - **The links** of the documents.
+  - **The Java and Python checks** were not run again. Nothing of theirs changed since their run for step 20.
+- **Not checked:**
+  - The page against the real backend. The UI tests answer in the backend's place, in the forms that `AgentControllerTest` holds the backend to. The PC check runs the real pair.
+  - A real browser or phone. Step 24 and the PC check can show it.
+  - What Caddy answers in fact when the backend behind it is down. The tests use an error without a body, and one with an HTML page. Step 24 can look at it.
+- **Documents:** the developer guide has the three ways a chat is cut off and the table, and no longer the guess. The user guide's section on a lost connection has the new lines, and lost what it said about the guess and about #133.
+
+Step 23 is next.
+
+### 2026-12-07 PR D: a question that still waits is asked anew
+
+- **The finding** is the first one that [step 22](#2026-12-07-pr-d-step-22-the-page-asks-what-became-of-a-cut-off-message) found on the way: nothing ends a question about a message that a phone leaves waiting for ever.
+- **Decided:** A (D35), in the words "A, commit and push step 22, then start step 23". [Q9](#q9-decided-as-d35) has both options.
+- **How the agent read the words:** step 22 was committed and pushed as it stood, with Q9 still waiting. The change for A came after it, as a commit of its own. The agent takes the words for the commit and the push of that change too, because A is that change.
+- **What was built:**
+  - **`useCutOffRecovery`:** a reload that is under way becomes due again when the page is shown again. Each reload gets a signal, which is aborted once its outcome is no longer used. The hook's comment has the new change of phase.
+  - **`loadMessageOutcome`** takes that signal, so a question that waits is cancelled.
+  - **`App`** uses nothing that arrives after the signal was aborted.
+  - **Going away from the page cancels nothing.** The answer may still come while the page is away.
+- **What the agent chose:** the read of the conversation, in the fifth row of the table, gets no signal. A read that was abandoned changes nothing on the screen when it ends, and the new question reads the conversation anew.
+- **How it was checked:**
+  - **`npm run check`:** 170 UI tests in 14 files and the script tests passed, with the format, lint and type checks clean, and the build ran.
+  - **Two new tests.** With the page's own HTTP layer, a question that is never answered is cancelled when the page is shown again, and a second one is asked and answered (`ChatProxyAnswer.test.tsx`). A conversation that arrives late for the first question is not used (`ChatCutOff.test.tsx`).
+  - **Each was shown to fail without its code.** Six changes were made, one at a time, and taken back: the waiting question is not asked anew, it is asked anew when the page goes away, the reload is not told that it was abandoned, the question goes out without its caller's signal, `App` does not hand the signal on, the late conversation is used.
+  - **`pageBecomes`,** the tests' way of saying that the page went away or came back, moved into `tests/helpers/pageVisibility.ts`, for the two test files that use it.
+  - **The links** of the documents.
+- **Not checked:** a real phone. Whether a phone leaves a request waiting at all is still [not known](#not-known-yet).
+- **Documents:** the developer guide's paragraph on what became of the message.
+
+### 2026-12-07 PR D: step 23, a given-back message shows once
+
+The maintainer started the step with the same words, "A, commit and push step 22, then start step 23". A message that was given back no longer comes back into the message field after a visit to another screen (#134).
+
+- **What was built,** as D31 and answer 6 of the design have it:
+  - **`MessageInput`** tells `App` once it has started with the text that it was given. It does so in an effect after the mount, because it changes `App`'s state.
+  - **`App`** then forgets the text. The composer's key stays as it is, so the composer that has the text is not mounted anew.
+- **What the agent chose:** `App` forgets the text when a composer has it, and not when it gives the text back. The answer about a message can come while Workouts or Settings is open, and no composer is there then. The text waits in `App` for the composer that the way back to Chat mounts.
+- **How it was checked:**
+  - **`npm run check`:** 175 UI tests in 14 files and the script tests passed, with the format, lint and type checks clean, and the build ran.
+  - **The test of #134,** in `ChatCutOff.test.tsx`: a message is given back, and the user sends it and gets an answer, or changes it, or deletes it, or leaves it as it is. After a visit to Settings the message field is empty in all four cases.
+  - **One more test:** a message that is given back while Settings is open is in the message field when Chat is open again.
+  - **Each was shown to fail without its code.** Three changes were made, one at a time, and taken back. With an `App` that never forgets, and with a composer that never says that it has the text, the four cases fail. That is the code as it was before this step. With an `App` that forgets by itself, before a composer has the text, the one other test fails.
+  - **A fault in the tests' own setup came out on the way.** A test that left an answer of its stand-in chat request unused passed that answer on to the next test. The stand-in is now emptied after each test.
+  - **The links** of the documents.
+- **Not checked:** a real browser or phone.
+- **Documents:** the developer guide says who has a given-back message, and no longer lists #134 as not covered.
+
+Step 24 is next.
+
+### 2026-12-07 PR D: step 24, Chrome through Caddy
+
+The maintainer started the step with the words "commit and push step 23, then start step 24". Step 23 was committed and pushed first.
+
+- **The question** of #132: does Chrome send a chat request again by itself when its connection breaks, with Caddy between it and the backend? Step 13 saw it without Caddy.
+- **Yes, when Chrome's connection to Caddy breaks while the chat waits for its answer.** In each of these cases the backend got the chat request twice, under the same ID:
+
+  | What became of Chrome's connection to Caddy | They spoke | When the second request arrived |
+  |---|---|---|
+  | It was reset | HTTP/2 | 2 to 3 ms after Caddy dropped the first |
+  | It was closed | HTTP/2 | the same |
+  | It was reset | HTTP/1.1 | the same |
+  | It was closed | HTTP/1.1 | the same |
+  | It went dead without a word, and the user opened the calendar 12 seconds later | HTTP/2 | 10 seconds after the calendar was opened |
+
+  - **The page cannot see it.** Chrome told the page of one request and one answer, and the page showed the reply as usual.
+  - **The second request came on a new connection of Chrome's.** Caddy logged no error.
+  - **A dead connection is found by the next request.** Nothing happened for the 12 seconds in which the chat alone waited on it. Ten seconds after the calendar asked for its day, Chrome gave the connection up and sent the chat request again on a new one.
+- **No, in every other case that was tried.** The backend got the chat request once, or never:
+
+  | Case | What Chrome got for the chat request | What the page did |
+  |---|---|---|
+  | The backend took the message, finished its run, and broke its own connection before any answer. This is the case of step 13. | 502 from Caddy | Asked what became of the message, and showed the reply. |
+  | The backend was down. | 502 from Caddy, at once | The question got 502 too, so the page said that it could not find out, with the message field closed. A backend that knows no message was then started. After **Try again** the page said that the server cannot tell, and the message was back in the field. |
+  | The page cancelled the waiting request, as it does when it is shown again. | Nothing: the request was cancelled | Asked, waited until the run had ended, and showed the reply. |
+  | The connection went dead without a word, and 14 seconds later the page was told that it is shown again. | Nothing: the request was cancelled | Asked on the dead connection. Chrome gave that up after 10 seconds and sent the question on a new one. The page showed the reply 10 seconds after the return. |
+  | Caddy had a limit of 2 seconds on the backend's answer, which the repository's configuration does not have. | 504 from Caddy | The question got 504 too, so the page said that it could not find out. After **Try again**, when the run had ended, it showed the reply. |
+
+- **What Caddy sends with its own 502 and 504:** the status, `Server: Caddy` and `Content-Length: 0`, with no body. Nothing in it is the backend's error text, so the page takes it for a cut-off chat, as answer 5 of the design has it.
+- **Caddy sent no request to the backend a second time.** Its documentation says that it tries again only when it is configured to, and the repository's configuration does not ask for it.
+- **Caddy drops its request to the backend when Chrome's connection goes,** or when the page cancels. The stand-in saw its connection close at that moment, and its run went on. Step 13 saw that the real backend finishes its run too.
+- **What this means for the PR:**
+  - The repeat that #132 describes happens behind Caddy too. Before this PR, each of the five cases would have run the message twice.
+  - The backend now starts one run for an ID. Step 20's tests show that for the real application, with two requests over HTTP. In this check the stand-in did the same, so it shows what Chrome and Caddy do, and not what the backend does.
+  - A request that the page cancelled is not sent again. The entry on [the four questions](#2026-12-07-pr-d-the-four-questions-are-decided) had left that and Caddy's 502 and 504 for this step.
+- **How it was tried:**
+  - **Chrome 158,** headless, on the development machine, with the page of this branch as built, at the size of a phone.
+  - **Caddy 2.11.9** with `caddy/Caddyfile.development`. Two things differed, so that nothing appeared on the screen and nothing was installed. Caddy listened on loopback only, without the redirect server and the admin endpoint. Chrome accepted Caddy's certificate by the keys of the certificates that Caddy presents, and not through an installed root.
+  - **A relay between Chrome and Caddy,** which stands for the network between a phone and the machine. It passes on what it gets. When told, it resets Chrome's connections, closes them, or passes nothing more in either direction and tells nobody.
+  - **A stand-in backend behind Caddy.** It speaks the chat request and the question of this PR, starts one run for an ID, and counts what arrives.
+  - **Chrome's HTTP/3 was switched off,** so every request went through the relay. For the two cases over HTTP/1.1, its HTTP/2 was switched off too.
+  - **Each case ran twice,** with the same outcome. The script of the check is not part of the repository.
+- **Not checked:**
+  - **The real backend.** A run that is held needs a model, so the stand-in took its place.
+  - **A phone, Samsung Internet and Safari.**
+  - **HTTP/3,** which Caddy offers. The relay passes TCP only.
+  - **A dead connection over HTTP/1.1.** The relay stops passing what it gets, and the machine still answers for the connection. So the case shows only what Chrome finds out by asking over HTTP/2.
+  - **A page that really goes away and comes back.** A headless Chrome's page is always shown, so the script gave the page the event that it gets on its return.
+  - **A 504 under the repository's configuration.** That configuration sets no limit on the backend's answer, so the 504 was made with a limit added. The agent's reading, not tried: without that limit Caddy can give up only on connecting to the backend, and a backend on the same machine takes or refuses a connection at once.
+- **Documents:** the developer guide names the cases in which Chrome sends again. The entry under [Not known yet](#not-known-yet) now asks about a phone's browser.
+- **For the PR's description:** #132 asks that the PR says what was seen. The two tables and what they mean go there.
+- **No code changed,** so no check of the code was run. The links of the documents were checked.
+
+Step 25 is next. It is the design for #130, and it waits for the maintainer's word.
+
+### 2026-12-07 PR D: step 25, the design for signing out on the server
+
+The maintainer started the step with the words "commit and push step 24, then start step 25". Step 24 was committed and pushed first.
+
+- **What was done:** the [design](#pr-d-signing-out-on-the-server) is written, with three questions for the maintainer ([Q10 to Q12](#q10-to-q12-decided-as-d37-to-d39)). No code was written.
+- **What was read for it:** #130, `ApiAccessTokenFilter`, `AccessTokenCookie`, `SessionController` and their tests, the page's `signOut`, the backend standards, and how `AgentPersistenceIntegrationTest` holds a run and starts the application again.
+- **What follows #130's candidate:** an ID for each sign-in in the cookie, the IDs that signed out kept over a restart, and a filter that refuses them.
+- **What in the design is the agent's,** and the maintainer's to change:
+  - the cookie's form, `<token>.<sign-in ID>`, and that a cookie without an ID is refused;
+  - a SQLite database of its own for the table, and not a table in the food or workout database, or a file like the chat history;
+  - the copy in memory, so that no request waits for the database;
+  - that an ID is kept for good;
+  - that a refusal sets no cookie;
+  - the names of the classes.
+- **Found on the way:** the case of answer 6. Refusing the old cookie has a price. A late answer can put that cookie in the place of a newer sign-in's, and the user then signs in once more. #130 does not name the case. It is Q12, so that it is decided with the design and no issue comes out of it.
+- **Not tried:** nothing was run for the design. That a browser takes the cookie of a late answer was seen on 2026-11-29, in Chrome against a stand-in backend.
+- **Checked:** the links of the documents.
+
+The design waits for the maintainer's approval and for the answers to Q10 to Q12. Step 26 follows on the maintainer's word.
+
+### 2026-12-08 PR D: the design for signing out is approved
+
+The maintainer answered the report of step 25 with the words "all as proposed".
+
+- **What the words decide:** the [design](#pr-d-signing-out-on-the-server) is approved (D36), and its three questions are decided as A (D37 to D39).
+- **The agent's reading:** the words start step 26 too. The report that they answered ended with "Step 26 builds this once you approve; tell me also whether to commit and push the design." The maintainer approved, and said nothing about a commit. So step 26 was built, and nothing of steps 25 and 26 was committed or pushed.
+
+### 2026-12-08 PR D: step 26, the server remembers who signed out
+
+It is the backend's part of [#130](https://github.com/phanmi/tyler_agent/issues/130), built as the [design](#pr-d-signing-out-on-the-server) says.
+
+- **What was built:**
+  - **`POST /api/session` gives each sign-in an ID,** and the cookie holds it beside the token, as `<token>.<ID>`. A renewal keeps the ID.
+  - **`DELETE /api/session` records the ID** of the cookie that the request carries, in the table `sign_out` of `sign-out.sqlite` in the workspace, and then expires the cookie. A sign-out that cannot be written fails with HTTP 500, and the browser keeps its cookie.
+  - **`ApiAccessTokenFilter` refuses a cookie whose ID signed out,** with the usual 401, a log line of its own and no cookie. It asks `SignInService`, which read the table once at its start and answers from memory.
+  - **A cookie without an ID is no longer the cookie.** A phone that signed in to a development machine before this step gets the token screen once.
+  - **The model's file tools cannot reach the database.** `SignInService` names it as its own.
+  - **The page's code is as it was.** One comment in `api.ts` and one in its test give the reason that the cancelling now has (D38).
+- **Where the code differs from the design.** These are the agent's, and the maintainer's to change:
+  - **`SignInId`, a record in `model/session`,** is not in the design's list of classes. It is the one place that knows the form of an ID. The cookie reads an ID through it, and the service and the DAO take and give IDs of that type.
+  - **`SqlResources`, a helper in `dao`,** reads a DAO's SQL from the classpath. The food DAO and the workout DAO each have that code as a private method, and a third copy would have been repeated code. The two older DAOs keep their copies: changing them is outside #130, and the agent keeps away from the workout code because of the rule on #126 to #129.
+  - **The service names four files and not one:** the database, and the three files that SQLite may write beside it (`-journal`, `-wal`, `-shm`). `SandboxedSqliteDataSource` gives out that list, which it had for its own checks. The reason is the agent's reading and was not tried: SQLite reads a journal that it finds beside a database, so a file tool that could write one could change what the table holds.
+  - **The table has one column, the ID,** and recording an ID a second time changes nothing. Two tabs that sign out at the same moment both pass the filter, and both record.
+  - **The setting is `session.database-path`,** with `sign-out.sqlite` as its default. The default is declared once, in `SessionDatabaseConfig`, and `SESSION_DATABASE_PATH` sets it through Spring's binding, as the workout database's is set.
+  - **The log names a sign-in's ID** when it signs in and when it signs out. The ID proves nothing without the token.
+- **Tests, each shown to fail without what it checks:**
+  - **`SignOutIntegrationTest`,** over HTTP with the real application and the real worker. It plays the browser with the cookie that each answer set.
+    - A chat with the cookie is held in its run, `DELETE /api/session` follows, and then the chat's answer arrives with the renewed cookie. The server refuses that cookie and the cookie from before the sign-out. The token then signs the browser in again while it still holds the refused cookie. This is the test that #130 asks for.
+    - Of two sign-ins, one signs out. It is refused and the other is accepted, before and after the application is stopped and started again on the same workspace.
+    - The real wiring refuses the file tools the database.
+  - **Class by class:** `SignInIdTest`, `SignOutDAOSqliteTest` and `SignInServiceTest` on a real SQLite file, `SqlResourcesTest`, `AccessTokenCookieTest`, `ApiAccessTokenFilterTest` and `SessionControllerTest`. The last runs behind the real filter with the real service and table, and it has the sign-out whose write fails: the database's file is made a directory, as the food DAO's test does.
+  - **How it was shown:** 17 changes to the code, one at a time, each with the tests that should catch it, and each put back afterwards. Among them: the filter never refuses a signed-out ID, the refusal expires the cookie, the service reads nothing at its start, the service writes the copy and not the table, the copy is written before the table, the controller expires the cookie before it records, every sign-in gets the same ID, a renewal gives another ID, any text counts as an ID, the token in the cookie is not checked, the sign-out check comes before the token header, and the service names no file or only the database. Every one made at least one test fail.
+- **Chrome with two tabs,** through Caddy and against the backend of this branch. It ran twice, with the same outcome.
+
+  | | Step | What was seen |
+  |---|---|---|
+  | 1 | Tab A opens Tyler. | The token screen. The browser holds no cookie. |
+  | 2 | Tab A signs in with the token. | The app. The browser holds the cookie, for 90 days. |
+  | 3 | Tab B opens Tyler. | The app, with no token screen. |
+  | 4 | Tab B sends a chat. | The backend answers with 200 and the renewed cookie. The answer is kept back on its way to Caddy. |
+  | 5 | Tab A signs out. | 204, and the token screen. The browser holds no cookie. |
+  | 6 | The answer to tab B is let go. | Tab B gets 200 for its chat. The browser holds the cookie again, with the ID of the sign-in that signed out. |
+  | 7 | Tab B opens Settings. | 401 with `WWW-Authenticate: TylerToken`, and the token screen. |
+  | 8 | Tab A is loaded again. | 401 for both of its requests, and the token screen. The browser still holds the cookie. |
+  | 9 | Tab A signs in again and is loaded once more. | 204 and a cookie with a new ID. The app, and 200 for its requests. |
+
+  - **What it means:** Chrome takes the cookie of the late answer, as on [2026-11-29](#2026-11-29-pr-a-the-other-tab-goes-to-130). The server now refuses it, in both tabs. The backend's log has the line of a signed-out cookie for each refused request, and the token is in neither the backend's log nor Caddy's.
+  - **How it was made:**
+    - **Chrome 158,** headless, with two tabs of one profile, at the size of a phone.
+    - **Caddy 2.11.9** with `caddy/Caddyfile.development`, on loopback only and without the redirect server and the admin endpoint. Chrome accepted its certificate by the keys of the certificates that Caddy presents, and no root was installed.
+    - **The backend's jar of this branch,** started with the forwarded-headers setting of D13, on a workspace of its own. Its worker was the scripted one of the Java integration tests, so no model was called.
+    - **A relay between Caddy and the backend** passed everything on, and kept the answer to the chat request back until tab A had signed out. That is what made the answer late. In `SignOutIntegrationTest` the run itself is held.
+    - **The script is not part of the repository.**
+  - **Also seen, and not new:** Chrome reports the `DELETE /api/session` as cancelled by the page after its 204. The page cancels its requests a second time once it has that answer, and the request's own signal is among them.
+- **Checks:**
+  - **`mvn clean test`:** 1,045 tests, no failure, 5 skipped. The skipped ones are in the file sandbox's and the key service's tests, and none of them is a test of this step.
+  - **`npm run check`** from `frontend/`: exit 0, with 175 UI tests in 14 files.
+  - **Python:** not run. Nothing of Python, of the worker protocol or of `contracts/agent/` changed.
+  - **The links of the documents.**
+- **Documents:**
+  - **The developer guide:** the two rows of `/api/session`, the cookie's value, the rules for a cookie, a paragraph on why a sign-out is remembered on the server with what stays possible (D39), the new setting, and the sign-out database's configuration class. It no longer says that a request of another tab is not covered.
+  - **[Use Tyler on a phone](../guides/PHONE.md)** loses the advice to close Tyler's other tabs first, and names the case of D39 among the reasons for the token screen.
+  - **The file sandbox's document and the backend standards** name the sign-out database among the files of the application's own.
+- **Not checked:**
+  - **A phone, Samsung Internet and Safari.**
+  - **A real model.** Both the test and the Chrome check use the scripted worker.
+  - **The desktop app** was not started. It gets the empty database too. [The PC check](#the-pc-check) is made on the PR's last commit.
+  - **A cookie without an ID in a browser.** The filter's and the cookie's tests have it.
+  - **A SQL file that is there and cannot be read.** `SqlResources` turns that into a read failure, and no test makes it happen.
+- **Found on the way, and outside the six issues:** the food database and the workout database are not named as files of the application's own, so the path check of the model's file tools does not refuse them. This was read in the code and not tried. It was so before PR D.
+
+Step 27 is next, on the maintainer's word.
+
+### 2026-12-08 PR D: step 27, the food calendar's two faults
+
+The maintainer started the step with the words "commit and push steps 25 and 26, then start step 27". Steps 25 and 26 were committed and pushed first, as three commits: the design as it was proposed, the code with its documents, and the record of the approval and of step 26.
+
+It is [#136](https://github.com/phanmi/tyler_agent/issues/136). The change is in the page only.
+
+- **Asked first:** [Q13](#q13-decided-as-d40). The issue's first criterion allows a confirm during a read of the day to delete, or to say that it did not. The maintainer chose that it deletes (D40).
+- **What was built:**
+  - **A confirmed delete deletes what its confirmation names,** whether or not the day is ready. `confirmDelete` in `useFoodDay.ts` asked whether the day was ready, closed the dialog and did nothing when it was not. That question is gone. The day is read anew after the delete, and a read that was started before is not shown.
+  - **The same holds when the read of the day failed** behind the open confirmation. That was the second way in which the day was not ready.
+  - **Opening a confirmation still needs a day that is ready.** Nothing can be asked for from a list that is not shown.
+  - **The calendar reads its day again after an answer that is an error.** `handleSend` in `App.tsx` did so after an answer, and the recovery after a cut-off chat does it when the server says so. The three places now call one function, `readRecordsAgain`.
+- **What is left as it was:**
+  - **A cut-off chat** reads the day when its recovery says so, and not at once. A test of the cut-off chat fails when the day is read at once.
+  - **A date that the user chooses behind an open confirmation** closes the confirmation, and nothing is deleted. The user did that, and a test has it.
+- **Tests, each shown to fail without what it checks:**
+  - **`FoodCalendar.test.tsx`:**
+    - A record, and the day, are confirmed while the day is being read again. The delete goes out for what the confirmation named, the dialog closes, and the day is read anew and shows what the server then has. With the old question back, both fail.
+    - A record is confirmed after the read of the day failed behind the confirmation. With a confirm that does nothing when the read has failed, only this test fails.
+  - **`ChatCalendar.test.tsx`:** the chat request fails with what the backend answers when a run saved a meal and then failed, HTTP 502 and the text that names the Calendar. The error is shown and the day is read a second time. Without the new call it fails.
+- **Checks:**
+  - **`npm run check`** from `frontend/`: exit 0, with 179 UI tests in 14 files.
+  - **Java and Python:** not run. Nothing of them changed.
+  - **The links of the documents.**
+- **Documents:** the developer guide says that the calendar reads its day after an answer that is an error too, and what a confirmation does through such a read.
+- **Not checked:**
+  - **A browser.** Both faults were read in the code, and the tests drive the real components in jsdom. Neither was tried in Chrome or in the desktop app.
+  - **A real run that saves and then fails.** The test gives the page the backend's answer for it.
+- **Not changed:** the text of #136. Its first criterion can now read: "Confirming a delete while the day is being read again deletes the target that was captured when the confirmation opened (D40)." The issue also still speaks of a small PR of its own.
+
+Step 28 is next, on the maintainer's word.
+
+### 2026-12-08 PR D: step 28, the development launcher ends when it is stopped while Vite starts
+
+The maintainer started the step with the words "commit and push step 27, then start step 28". Step 27 was committed and pushed first, as two commits.
+
+It is [#137](https://github.com/phanmi/tyler_agent/issues/137). The change is in `frontend/scripts/dev.cjs`.
+
+- **Seen first, on the code as it was:** the fault is real. The issue had it from the code only.
+  - **How:** the real launcher was started with the real backend and the real Vite. A script ended the backend's process at the moment the launcher said that the backend was ready, which is the moment before it starts Vite. The launcher stops itself then, through the same `stop` that Ctrl+C calls.
+  - **What happened:** the launcher said that the backend had exited, and 65 ms later Vite said that it listened. 15 seconds later the launcher still ran, and Vite still accepted connections on its port.
+- **Read in Vite 5.4.21:** its `close` stops an HTTP server only when that server has begun to listen. A close that comes during the start leaves the server to start afterwards. So closing during the start, and closing once more after it, were not chosen.
+- **What was built:** `stop` waits until the front server's start has ended, whichever way, and closes the front server then. The launcher keeps the start's promise for that. A front server is no longer closed while its start is under way, and the comment on what a front server is says so.
+- **The other two modes,** which the issue had not looked at:
+  - **`npm run preview`** goes through the same `main` and the same Vite front server, and had the fault for the same reason. It was run after the change only.
+  - **`npm run phone`** has no such moment. The start of its front server is not async: it returns with a Caddy process that `close` can end. This was read in the code and not run.
+- **Tests, each shown to fail without what it checks.** They are in `dev-launcher.test.cjs`, and they run the real `dev.cjs`.
+  - **Ctrl+C, and the end of the backend, while the front server starts.** The launcher ends with exit code 0, or 1, and at that moment the front server's listener is closed and the backend is killed. Without the wait both fail. They fail too with a launcher that does not wait and closes once more after the start.
+  - **A front server that fails to start.** It is closed, and the launcher says why and ends with 1. No test had this. It fails with a stop that passes the start's failure on.
+  - **What stands in for Vite:** a front server with a real listener, whose start the test holds. Its close stops only a server that listens, as Vite's does. The launcher gets it where it gets its front server for a phone, from a module, and treats every front server alike.
+  - **Why not Vite itself:** the tests run the launcher in a context of its own, and Node gives such a context a module for `import('vite')` only with its `--experimental-vm-modules` flag. This was tried.
+  - **The test support** can now give the launcher a started backend and modules of the test's own, and keeps a getter and a setter of the `process` that the launcher sees. The launcher's other tests use it as before.
+- **The real launcher after the change,** with the same script:
+  - **Stopped while Vite starts,** twice: Vite said that it listened, and about 50 ms later the launcher ended with exit code 1. Nothing accepted a connection on Vite's port.
+  - **Stopped after Vite had started:** the launcher ended with exit code 1, and nothing listened. That is the stop as it was before.
+  - **`npm run preview`, stopped while Vite starts:** the same as in the first.
+  - **Also seen:** Vite still prints its address before the launcher closes it, because the launcher waits for the start to end.
+- **Checks:**
+  - **`npm run check`** from `frontend/`: exit 0, with 179 UI tests, 55 start-up tests and 3 version tests.
+  - **Java and Python:** not run. Nothing of them changed.
+  - **The links of the documents.**
+- **Documents:** the developer guide says what stops the launcher, and that a stop during the front server's start waits for it.
+- **Not checked:**
+  - **Ctrl+C in a terminal.** On Windows, Node cannot send it to another process. The test calls the handler that the launcher sets for it, and the real runs stopped the launcher through the end of the backend.
+  - **`npm run phone`,** and any system other than Windows 11.
+  - **`npm run preview` on the code as it was.**
+- **Not changed:** the text of #137. Its note on the other two modes is answered above.
+
+The steps of PR D are built. [The PC check](#the-pc-check), `/code-review` and the PR follow on the maintainer's word.
+
+### 2026-12-08 PR D: the PR is opened, and the two reviews are decided
+
+The maintainer asked for step 28 to be committed and pushed, for a PR, and for `/code-review` after it. `CLAUDE.md` asks for the review before the PR. The maintainer chose the other order.
+
+- **PR D is [#145](https://github.com/phanmi/tyler_agent/pull/145),** "Run a chat message once and sign out on the server (PR D of #123)". Its description closes the six issues of D34 and says what step 24 saw. It does not close #123: the check on an iPhone is open, and closing #123 is the maintainer's.
+- **The PC check, part 2.** On the PR as it was opened, CI's "Windows packaged smoke" job passed, and so did "Build and test" and "Backend container smoke". That was the first run of PR D's tests on Ubuntu.
+- **Two reviews** read the PR as it was opened: an automated one with two findings, and `/code-review` with six. One of the six is the automated review's second, so there are seven. `/code-review` left two more out because this record has them as decided: D32, and the two older DAOs' own copies of the code that reads SQL.
+- **Each finding was checked against the code** and went to the maintainer with its options. The maintainer decided all seven in the words "all as proposed, post them and apply the fixes" (D41). The agent takes these words for the comments on the PR and for the changes in the working copy, and not for a commit.
+
+| | Finding | From | How it was checked | Decision | What was done |
+|---|---|---|---|---|---|
+| 1 | A question about a message holds a request thread until the message's run has ended. The page gives its question up and asks anew each time it is shown again (D35), and the thread of the question that was given up keeps waiting. | The automated review | Read in the code. The wait ends with the run: after the lane's queue wait plus the run's time limit at the latest, which is 30 seconds and 5 minutes by default. Tomcat runs with its default of 200 request threads, so using them up takes about 200 returns to the page while one run goes on. That was not tried. | A | The wait stays. Its bound is in the comment of `awaitEnd` in `ChatMessageRuns` and in the developer guide's table of endpoints. |
+| 2 | "Clear conversation" is open while a cut-off message is settled, so what the server says about the message can land on an emptied screen. | Both reviews | A throwaway test on the real components: the button was open while the page asked, and an answer after the clear left Tyler's reply alone on the screen. On the server a clear waits in the conversation lane behind the run. `main` has the same button beside a recovery that reads the conversation again, and PR D makes the wait as long as the run. | A | `App` closes the button until the recovery is idle again, as it does the composer. |
+| 3 | After a cut-off chat, Tyler's reply can be shown twice. | `/code-review` | A throwaway test on the real components: when the answer landed and the page was shown again before React had drawn the screen anew, the page asked a second time and showed the reply twice. The review named the other order: the return first, and the answer before React has run the effect's cleanup. That gap is there only when React hands control back between its commit and the cleanup, and it was not made. Nothing is saved twice in either order. | A | In `useCutOffRecovery`, the first of a reload's success and the return to the page stands. After a success the return starts no reload. At the return the reload is abandoned at that moment, and no longer only in the effect's cleanup, so an answer that lands next is not used. The return still starts a failed reload anew. |
+| 4 | After a cancelled chat, the reason for a failed run is not shown: the page shows one of its own two lines, and not, for example, that the provider refused the key. | `/code-review` | Read in the code: it is the table of the approved design, and the answer to the question has no error text. A bare Electron 44.3.0 window that was minimized and brought back reported `hidden` and then `visible`. So this reaches the desktop app, where the error's text stood before PR D. The app itself was not tried. | A: won't fix | Nothing. The line that is shown is true, and a message that is sent again and fails again shows the reason. |
+| 5 | A write that a validator refused counts as one that may be saved. | `/code-review` | It is D33. | Decided before | Nothing. |
+| 6 | Settings can say that the browser is still signed in when the server has signed it out. | `/code-review` | Read in the code: `SessionController` has the sign-out recorded before it answers. When the answer is lost, the request fails in the browser and the card said "Could not sign out, so this browser is still signed in", while the filter refuses the cookie from then on. Before PR D a lost answer left a cookie that the server still took. | A | The card says "Could not confirm the sign-out, so this browser may still be signed in. Check the connection and try again." The phone guide has the new sentence, and says to tap Sign out again. This changes one sentence in point 2 of the [design for signing out](#pr-d-signing-out-on-the-server). |
+| 7 | `ChatMessageRuns` writes the error code `REQUEST_CANCELLED` as a string. | `/code-review` | Read in the code: PR D added this one, and nine more are in `ConversationLane` and `PythonWorker` from before. `CLAUDE.md` asks for named error codes. | A | `ProtocolException.REQUEST_CANCELLED` names the code, and the three classes use the name. The other codes of the protocol stay strings. |
+
+- **New tests:**
+  - **Finding 2,** in `ChatCutOff.test.tsx`: the button is closed while the page asks and while it could not find out, and open once the message is settled.
+  - **Finding 3,** in `ChatCutOff.test.tsx`, both inside one `act`, in which React draws nothing: the answer and then the return give one question and one reply. The return and then an answer to the old question give a question that is given up at the return itself, a second question, and one reply.
+  - **Finding 6,** in `SessionGate.test.tsx`: after a sign-out that the stand-in server took and whose answer was lost, the card claims no sign-in, and the next press of Sign out shows the token screen. The two tests that expected the old sentence expect the new one.
+- **Shown to fail.** The code was changed in one place at a time, the tests were run, and the change was taken back:
+
+| What was changed | The tests that failed |
+|---|---|
+| `useCutOffRecovery` as it was before the fix | Both tests of finding 3. |
+| The return also starts a reload after a success. | The test with the answer first. |
+| A success does not mark the reload as over. | The test with the answer first. |
+| The return does not abandon the reload at once. | The test with the return first. |
+| The button is closed while Tyler thinks only. | The test of finding 2. |
+| The button and the composer are closed only while the page asks. | The test of finding 2, and three tests of the composer. |
+| The card's old sentence | The three tests that expect the new one. |
+| Another value for `ProtocolException.REQUEST_CANCELLED` | One test each of `ChatMessageRuns`, `ConversationLane` and `PythonWorker`, which expect the code as a string. |
+
+- **Checks:**
+  - **`mvn clean test`,** three runs on the same code: two had 1,045 tests, no failure and 5 skipped. The one between them had one failure, which is under "Seen besides". Finding 7 adds no test: the three tests above hold the code's value.
+  - **`npm run check`** from `frontend/`: exit 0, with 183 UI tests in 14 files, 55 start-up tests and 3 version tests.
+  - **Python:** not run. Nothing of it changed.
+  - **The links of the documents.**
+- **Documents:** the developer guide says that "Clear conversation" is closed with the composer, that the first of an answer and the return stands, and how long a question can hold its thread. The phone guide has the card's new sentence, and names "Clear conversation" beside the message field in its two lines about a cut-off message.
+- **On the PR:** a reply in each of the automated review's two threads, a comment for each of findings 3, 4, 6 and 7, and the description's table of the seven findings. Each has the options and the decision.
+- **Not checked:**
+  - **A browser,** for findings 2, 3 and 6. Their tests drive the real components in jsdom.
+  - **The second order of finding 3 as it happens in a browser.** The test shows that the question is given up at the return, which closes the gap.
+  - **The desktop app itself,** for finding 4.
+  - **A server that runs out of request threads,** for finding 1.
+- **Seen besides:** one of the three Java runs failed in `FileSandboxTest.rootReplacedByAnotherDirectoryIsRejectedOnEveryPlatform`, which expects the sandbox to refuse a workspace folder that another folder has replaced. PR D changes neither that test nor `FileSandbox`.
+  - **Why it can fail:** on Windows a folder has no file key in Java, so `FileSandbox` knows its workspace folder by the folder's creation time. A folder that takes the place of another within one tick of the clock gets the same creation time, and is taken for the old one.
+  - **How often:** a small Java program moved a folder away and made a new one in its place, 300 times in a run. One of two runs had one pair with the same creation time.
+  - **Not acted on.** It is outside the six issues.
+- **Not changed:** the texts of the issues.
