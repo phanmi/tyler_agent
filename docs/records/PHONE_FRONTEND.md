@@ -61,7 +61,28 @@ This tracker covers issue #123: running the frontend on iPhone and Android as a 
 
 ### Waiting for a decision
 
-Nothing is waiting.
+The three questions of [the design for signing out on the server](#pr-d-signing-out-on-the-server). The design waits for the maintainer's approval with them. The agent proposes A for each.
+
+**Q10. What the cookie holds.** #130 asks the design to say what becomes of D4.
+
+- **A. The token and the ID of the sign-in (proposed),** as answer 1 says. The token stays the proof, and the ID only says which sign-in a cookie belongs to. D4 changes in that one point.
+- **B. The ID and a keyed hash of it, and no longer the token.** The server makes the hash with the token as its key. So it still keeps no list of the sign-ins it gave out, and a new token still signs every browser out.
+  - The token is then in no browser. Someone who copies a cookie out of a phone holds that one sign-in, and signing that phone out ends the copy too. With A the copy holds the token, and only a new token ends it.
+  - It costs the hash and its tests, and D4 changes more. #130 leaves replacing the token out of its scope.
+
+**Q11. The page's own cancelling when it signs out.** #130 leaves it to the design whether it stays.
+
+- **A. It stays (proposed),** as answer 5 says. The page's code does not change but for a comment.
+- **B. It goes.** `api.ts` loses the signal that every request shares, what joins it to a request's own signal, and their tests.
+  - The page gets smaller, and a sign-out that fails no longer cuts a running chat off.
+  - The case of answer 6 can then happen with one tab: the user signs out while Tyler answers, signs in again before the answer arrives, and is asked for the token a second time.
+
+**Q12. A late answer after the next sign-in,** which is answer 6.
+
+- **A. It stays possible (proposed).** It takes a second tab with a request under way, and a sign-out and a new sign-in before that request is answered. It costs pasting the token once more.
+- **B. The server decides on the renewal when the answer is ready,** and not when the request arrives. The filter then holds every answer to a cookie request back until the work is done, and leaves the cookie off when the ID signed out meanwhile.
+  - It closes the case, but for the moment between that look and the answer leaving.
+  - Every answer to a phone's page is then kept in memory before it is sent. That changes the way of every request, for a case that costs one more sign-in.
 
 ### Q9, decided as D35
 
@@ -370,6 +391,82 @@ It changes what the chat request holds, and adds one request beside it. The desi
 - **Each of these tests is shown to fail without what it checks.**
 - **Step 24** tries Chrome through Caddy, and the PR says what was seen. **The PC check** is made on the last commit.
 - **Documents:** the developer guide's table of endpoints and its paragraph on a cut-off chat, the messages in [Use Tyler on a phone](../guides/PHONE.md) and what it says about the guess, and the session guide's row for `PythonAgentService`.
+
+### PR D: signing out on the server
+
+It gives each sign-in an ID, and has the server remember the IDs that signed out. The design below was written in step 25, for [#130](https://github.com/phanmi/tyler_agent/issues/130). Its three questions wait for the maintainer ([Q10 to Q12](#waiting-for-a-decision)), and it proposes A for each. No code is written before it is approved.
+
+**How it is today.**
+
+- **The cookie holds the token and nothing else** (D4). Every signed-in browser holds the same value, so the server cannot tell the cookie of a browser that signed out from any other.
+- **Signing out only tells the browser to drop the cookie.** The server keeps no record of it.
+- **Every cookie request renews the cookie** (D5). The filter puts the renewed cookie on the answer before the request is worked on. So an answer that arrives after a sign-out gives the browser a cookie that the server accepts. The page cancels its own requests to prevent that, and it cannot reach another tab's.
+
+**1. What the cookie holds (Q10).**
+
+- **The token and the ID of the sign-in,** as `<token>.<sign-in ID>`. The server makes the ID at random: 32 lowercase hexadecimal characters, the form of the worker's session ID.
+- **`POST /api/session` makes a new ID each time.** Two browsers have two IDs, and so have a browser and a home-screen app where the phone keeps their cookies apart. The tabs of one browser share the cookie, and with it the ID.
+- **A renewal keeps the ID.** The filter puts the ID that the request carried on the answer again, for another 90 days.
+- **The token stays the proof.** The ID proves nothing by itself. It says which sign-in a cookie belongs to. A new token on the server still signs every browser out.
+- **A cookie without an ID is refused.** That is the cookie of a browser that signed in before this change, and it gets the token screen once. Only phones that signed in to a development machine hold one, because the server is not switched on (D15).
+- **This changes D4** in one point: the cookie holds the token and the ID of its sign-in, where D4 has the token itself.
+
+**2. How the server remembers a sign-out.**
+
+- **A table of the IDs that signed out,** through a DAO, in a SQLite database of its own in the workspace. The workspace is on the server's data volume, so the table is there after a restart and after a deployment.
+- **A copy in memory decides.** The service reads the table once when the backend starts, and the filter asks the copy. So no request waits for the database, and none fails because the database could not be read.
+- **A sign-out writes the table first and the copy second.** When the write fails, the sign-out fails with the backend's error and the cookie is not expired. The page then says that the browser is still signed in, as it does today when signing out fails.
+- **An ID is kept for good.** One sign-out adds one row of 32 characters, and nothing removes a row. The token in a cookie has no end, so a cookie with that ID can turn up for as long as the token is the same.
+- **The model's file tools cannot reach the database.** The service names it as a file of the application's own (`IApplicationOwnedFiles`).
+- **The desktop app gets the empty database too.** It never writes to it, because it signs no browser in.
+
+**3. What the filter and the two endpoints do.**
+
+- **The filter** takes a cookie as before: the token in it must match, and the server's own page must have started the request. New: the cookie's ID must not have signed out. A cookie whose ID signed out gets the same 401 as every refusal, with a log line of its own.
+- **That 401 sets no cookie.** An answer that expired the cookie could arrive after the user's next sign-in, and would remove the new cookie.
+- **`DELETE /api/session`** records the ID of the cookie that the request carried, and then expires the cookie. A caller that proved the token in the header and carries no cookie has no ID to record, and gets the expired cookie as today.
+- **`POST /api/session`** puts a new ID in the cookie, and is otherwise as today.
+
+**4. What becomes of a late answer.** Tab B has a chat under way, and the user signs out in tab A.
+
+1. The filter accepted tab B's request before the sign-out and put the renewed cookie on its answer. That cookie holds the ID of the browser's sign-in.
+2. Tab A's `DELETE /api/session` records that ID and expires the cookie.
+3. Tab B's answer arrives, and the browser holds the cookie again.
+4. The next request with it is refused, because its ID signed out. A request with the cookie as the browser held it before is refused for the same reason.
+
+The same holds for a late answer to the signing-out tab's own request, which is the second case of #130.
+
+**5. What the page does (Q11).** It stays as it is, and keeps cancelling its requests when it signs out.
+
+- **The cancelling no longer keeps a signed-out browser out.** The server does that.
+- **It still does one thing.** After a sign-out and a new sign-in, no late answer to this page's own requests can put the old cookie in the place of the new one.
+- **The comment in `api.ts`** then gives that reason, and no other code of the page changes.
+
+**6. What stays possible (Q12).** The user signs out and signs in again, and only then the answer arrives to a request that another tab had under way from before the sign-out. The browser then holds the old cookie in place of the new one.
+
+- **Nothing is accepted that should not be.** The server refuses the old cookie, the page shows the token screen, and the user pastes the token once more.
+- **The case is new with this design.** Today such an answer sets a cookie that the server accepts, which is the fault that #130 is about.
+
+**7. The classes, and what grows with the next feature.**
+
+- **`AccessTokenCookie`** makes the cookie's value from the token and an ID, and reads the ID from a request's cookie. A value of another form is not the cookie.
+- **`ISignInService`, with `SignInService`,** in `service/session`. It makes a new ID, records a sign-out, and says whether an ID signed out. It is the one new class with state, the copy of answer 2, and its comment says how the copy changes: it grows by one ID on a sign-out, after the table has that ID.
+- **`ISignOutDAO`, with `SignOutDAOSqlite`,** in `dao/session`, with its SQL under `db/sign_out/`. It adds an ID and reads them all. Its database has a configuration class of its own, and its file name is a setting with a default, as the food and workout databases have.
+- **`ApiAccessTokenFilter`** asks the service about the ID of a cookie that it would accept. **`SessionController`** uses the service for the two endpoints.
+- **What grows with the next feature:** nothing. The filter has no list of paths, so a new endpoint is covered as it stands. The table grows by a row for a sign-out, and not for an endpoint, a tool or a service.
+- **Not covered:** signing a browser out from somewhere else, such as a phone that was lost. That still takes a new token. Also more than one backend on one data volume, which the [deployment guide](../deployment/CLOUD_DEPLOYMENT.md#operating-rules) rules out.
+
+**8. How it is checked.**
+
+- **Over HTTP with the real application and the real worker,** as `AgentPersistenceIntegrationTest` does. The test plays the browser: it holds the cookie that the last answer set.
+  - A chat with the cookie is held in its run. `DELETE /api/session` follows, and then the chat's answer. The server refuses the cookie as it was before the sign-out, and the cookie that the late answer set. This is the test that #130 asks for.
+  - Of two sign-ins, signing one out leaves the other accepted.
+  - A browser signs out, and the application is stopped and started again on the same workspace. The cookie is still refused, and the cookie of another sign-in is still accepted.
+- **Class by class:** the DAO against a temporary database, the service, the cookie's value and what is read from it, the filter, and the controller, with a sign-out whose write fails.
+- **Each of these tests is shown to fail without what it checks.**
+- **In Chrome with two tabs,** through Caddy and against the real backend, on the development machine: the check of [2026-11-29](#2026-11-29-pr-a-the-other-tab-goes-to-130) is made again. It is a check by hand, and CI does not run it.
+- **The page's tests** stay as they are, because the page's code does not change.
+- **Documents:** the developer guide's lines on the cookie and on signing out, which lose that a request of another tab is not covered, and its settings. [Use Tyler on a phone](../guides/PHONE.md) loses the advice to close Tyler's other tabs first.
 
 ## The PC check
 
@@ -1619,3 +1716,23 @@ The maintainer started the step with the words "commit and push step 23, then st
 - **No code changed,** so no check of the code was run. The links of the documents were checked.
 
 Step 25 is next. It is the design for #130, and it waits for the maintainer's word.
+
+### 2026-12-07 PR D: step 25, the design for signing out on the server
+
+The maintainer started the step with the words "commit and push step 24, then start step 25". Step 24 was committed and pushed first.
+
+- **What was done:** the [design](#pr-d-signing-out-on-the-server) is written, with three questions for the maintainer ([Q10 to Q12](#waiting-for-a-decision)). No code was written.
+- **What was read for it:** #130, `ApiAccessTokenFilter`, `AccessTokenCookie`, `SessionController` and their tests, the page's `signOut`, the backend standards, and how `AgentPersistenceIntegrationTest` holds a run and starts the application again.
+- **What follows #130's candidate:** an ID for each sign-in in the cookie, the IDs that signed out kept over a restart, and a filter that refuses them.
+- **What in the design is the agent's,** and the maintainer's to change:
+  - the cookie's form, `<token>.<sign-in ID>`, and that a cookie without an ID is refused;
+  - a SQLite database of its own for the table, and not a table in the food or workout database, or a file like the chat history;
+  - the copy in memory, so that no request waits for the database;
+  - that an ID is kept for good;
+  - that a refusal sets no cookie;
+  - the names of the classes.
+- **Found on the way:** the case of answer 6. Refusing the old cookie has a price. A late answer can put that cookie in the place of a newer sign-in's, and the user then signs in once more. #130 does not name the case. It is Q12, so that it is decided with the design and no issue comes out of it.
+- **Not tried:** nothing was run for the design. That a browser takes the cookie of a late answer was seen on 2026-11-29, in Chrome against a stand-in backend.
+- **Checked:** the links of the documents.
+
+The design waits for the maintainer's approval and for the answers to Q10 to Q12. Step 26 follows on the maintainer's word.
