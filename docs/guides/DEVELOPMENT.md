@@ -65,7 +65,7 @@ npm ci
 npm run dev
 ```
 
-Open the Vite address printed in the terminal. The development command starts the backend JAR and Vite together, then connects the frontend proxy to that backend's assigned port. Rebuild the JAR and restart this command after backend changes; Vite reloads frontend source changes during development.
+Open the Vite address printed in the terminal. The development command starts the backend JAR and Vite together, then connects the frontend proxy to that backend's assigned port. Rebuild the JAR and restart this command after backend changes; Vite reloads frontend source changes during development. Ctrl+C ends the backend and the front server, and so does the end of the backend. A stop that comes while the front server starts waits for that start, and then closes what has started.
 
 To preview the built frontend, run these commands from `frontend/`:
 

@@ -8,7 +8,8 @@ const { phoneFront } = require('./phone-front.cjs')
 //   backendArguments        what the backend needs besides its address, for this front server
 //   accessToken             the token the backend must use; undefined gets a new one per start
 //   start(started, onExit)  starts it for the started backend, and calls onExit if it stops on its own
-//   close()                 stops it, and does nothing when it never started
+//   close()                 stops it, and does nothing when it never started. The launcher calls it
+//                           only when no start is under way.
 
 /** Vite: the development server, or with previewMode its server for the built page. */
 function viteFront(previewMode) {
@@ -46,12 +47,19 @@ async function main() {
 
   let started = null
   let stopping = false
+  // The front server's start, from the moment it begins. It stays here after it has ended.
+  let frontStart = null
   const startup = new AbortController()
   async function stop(exitCode = 0) {
     if (stopping) return
     stopping = true
     startup.abort()
     started?.child.kill()
+    // A front server that is still starting is not closed. Before it exists there is nothing to
+    // close, and Vite's close does not stop a server that has yet to listen. Either way it would
+    // start afterwards and keep listening, with no backend behind it. So the stop waits until
+    // the start has ended, whichever way, and then closes what has started.
+    await frontStart?.catch(() => {})
     await front.close()
     process.exitCode = exitCode
   }
@@ -89,7 +97,9 @@ async function main() {
     if (started.child.exitCode !== null) throw new Error('Backend exited immediately after startup')
 
     process.stdout.write(`Backend ready at ${started.baseUrl}\n`)
-    await front.start(started, () => void stop(1))
+    // Vite's start is async and Caddy's is not. The async function gives both the same form.
+    frontStart = (async () => front.start(started, () => void stop(1)))()
+    await frontStart
   } catch (error) {
     await stop(1)
     throw error
