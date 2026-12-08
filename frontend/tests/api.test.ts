@@ -113,7 +113,8 @@ describe('signing out', () => {
   }
 
   // The backend renews the sign-in cookie on every answer, so one that came in after signing out
-  // would sign the browser in again. tests/session/SessionGate.test.tsx covers what the page shows.
+  // would give the browser the old cookie back, in the place of the cookie of a sign-in that
+  // followed. tests/session/SessionGate.test.tsx covers what the page shows.
   it('cancels the requests under way and those begun while the backend answers, and no later one', async () => {
     const api = await freshApi()
     const backend = slowBackend()

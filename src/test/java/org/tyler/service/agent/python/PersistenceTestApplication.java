@@ -29,6 +29,7 @@ import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -45,17 +46,19 @@ final class PersistenceTestApplication implements AutoCloseable {
 
     PersistenceTestApplication(Path workspace) { this(workspace, "30s"); }
 
-    PersistenceTestApplication(Path workspace, String timeout) {
+    /** Starts the application with these arguments after its usual ones, such as an access token. */
+    PersistenceTestApplication(Path workspace, String timeout, String... moreArguments) {
         var app = new SpringApplication(TylerAgentApplication.class, FaultConfiguration.class);
         app.setRegisterShutdownHook(false);
-        context = app.run("--agent.workspace-dir=" + workspace,
+        context = app.run(Stream.concat(Stream.of("--agent.workspace-dir=" + workspace,
                 "--server.address=127.0.0.1", "--server.port=0", "--spring.main.banner-mode=off",
                 "--logging.level.root=ERROR", "--chat.max-messages=100",
                 "--openai.key-file-path=apikey.txt", "--chat.history-file-path=chat-history.json",
                 "--food.database-path=food-record.sqlite", "--workout.database-path=workout-record.sqlite",
                 "--agent.python.command[0]=" + WorkerTestSupport.python(),
                 "--agent.python.command[1]=" + Path.of("agent-python/tests/support/persistence_worker.py").toAbsolutePath(),
-                "--agent.python.run-timeout=" + timeout, "--agent.python.operation-timeout=" + timeout);
+                "--agent.python.run-timeout=" + timeout, "--agent.python.operation-timeout=" + timeout),
+                Stream.of(moreArguments)).toArray(String[]::new));
         worker = context.getBean(PythonWorker.class);
         gate = context.getBean(IntegrationOperationGate.class);
         chatArrivals = context.getBean(ChatArrivals.class).count;
@@ -89,7 +92,7 @@ final class PersistenceTestApplication implements AutoCloseable {
 
     static String outcomePath(String messageId) { return "/api/agent/chat/" + messageId; }
 
-    private static String chatBody(String messageId, String scenario) throws Exception {
+    static String chatBody(String messageId, String scenario) throws Exception {
         return JSON.writeValueAsString(java.util.Map.of("messageId", messageId, "message", scenario));
     }
 
@@ -98,6 +101,18 @@ final class PersistenceTestApplication implements AutoCloseable {
     }
 
     JsonNode get(String path) throws Exception { return http("GET", path, null, 200); }
+
+    /**
+     * Sends a request with these headers, given as names and values in turn, and gives the answer
+     * whatever its status. A test that plays a browser sends its cookie this way.
+     */
+    HttpResponse<String> send(String method, String path, String content, String... headers) throws Exception {
+        return client.send(request(method, path, content, headers), HttpResponse.BodyHandlers.ofString());
+    }
+
+    CompletableFuture<HttpResponse<String>> sendAsync(String method, String path, String content, String... headers) {
+        return client.sendAsync(request(method, path, content, headers), HttpResponse.BodyHandlers.ofString());
+    }
 
     CompletableFuture<HttpResponse<String>> getAsync(String path) {
         return client.sendAsync(request("GET", path, null), HttpResponse.BodyHandlers.ofString());
@@ -125,11 +140,13 @@ final class PersistenceTestApplication implements AutoCloseable {
         return response.body().isEmpty() ? JSON.nullNode() : JSON.readTree(response.body());
     }
 
-    private HttpRequest request(String method, String path, String content) {
-        return HttpRequest.newBuilder(URI.create(base + path)).timeout(Duration.ofSeconds(20))
+    private HttpRequest request(String method, String path, String content, String... headers) {
+        var request = HttpRequest.newBuilder(URI.create(base + path)).timeout(Duration.ofSeconds(20))
                 .header("Content-Type", "application/json")
                 .method(method, content == null ? HttpRequest.BodyPublishers.noBody()
-                        : HttpRequest.BodyPublishers.ofString(content)).build();
+                        : HttpRequest.BodyPublishers.ofString(content));
+        for (int name = 0; name < headers.length; name += 2) request.header(headers[name], headers[name + 1]);
+        return request.build();
     }
 
     @Override

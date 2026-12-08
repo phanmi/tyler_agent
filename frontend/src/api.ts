@@ -37,7 +37,9 @@ const CANCELLED_BY_SIGN_OUT = 'Cancelled because this browser signed out'
 // Cancels the requests that are under way when the browser signs out. Every request carries its
 // signal. Signing out aborts it and puts a new one in its place, so that later requests run.
 // The reason: the backend puts the renewed sign-in cookie on an answer before it works on the
-// request, so an answer that came in after signing out would sign the browser in again. A
+// request, so an answer that comes in after signing out gives the browser that cookie back. The
+// backend refuses it, because its sign-in signed out. But it would take the place of the cookie
+// of a sign-in that the user has made meanwhile, and the browser would be signed out again. A
 // browser drops the answer to a cancelled request, and the cookie with it.
 let requestsUnderWay = new AbortController()
 
@@ -120,10 +122,11 @@ export async function signIn(token: string): Promise<void> {
   signIns += 1
 }
 
-// Sign this browser out: DELETE /api/session makes the backend expire the cookie. The answer to
-// any other request would set the cookie again (see requestsUnderWay). So the requests under
-// way are cancelled before the backend is asked, and those begun while it answers are cancelled
-// when it has. The first ones stay cancelled when signing out then fails.
+// Sign this browser out: DELETE /api/session makes the backend refuse this browser's cookie from
+// then on, and expire it. The answer to any other request would set the old cookie again (see
+// requestsUnderWay). So the requests under way are cancelled before the backend is asked, and
+// those begun while it answers are cancelled when it has. The first ones stay cancelled when
+// signing out then fails.
 export async function signOut(): Promise<void> {
   cancelRequestsUnderWay()
   const res = await apiFetch(`/api/session`, { method: 'DELETE' })

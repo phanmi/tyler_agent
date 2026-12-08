@@ -22,8 +22,10 @@ import org.tyler.config.CorsConfig;
 import org.tyler.config.TestLlmModels;
 import org.tyler.controller.llm.LlmController;
 import org.tyler.exceptionHandler.GenericExceptionHandler;
+import org.tyler.model.session.SignInId;
 import org.tyler.service.llm.ILlmKeyService;
 import org.tyler.service.llm.ILlmSettingsService;
+import org.tyler.service.session.ISignInService;
 
 import java.net.InetAddress;
 import java.nio.file.Path;
@@ -50,6 +52,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ApiAccessTokenFilterTest {
 
     private static final String TOKEN = "0123456789abcdef".repeat(4);
+    private static final SignInId SIGN_IN = new SignInId("0123456789abcdef0123456789abcdef");
+    private static final SignInId SIGNED_OUT = new SignInId("fedcba9876543210fedcba9876543210");
+    /** What the cookie of a signed-in browser holds: the token and the browser's sign-in. */
+    private static final String COOKIE = TOKEN + "." + SIGN_IN.value();
+    private static final String SIGNED_OUT_COOKIE = TOKEN + "." + SIGNED_OUT.value();
     private static final InetAddress LOOPBACK = InetAddress.getLoopbackAddress();
     private static final String FETCH_SITE = "Sec-Fetch-Site";
     private static final int NINETY_DAYS_IN_SECONDS = 90 * 24 * 60 * 60;
@@ -65,9 +72,12 @@ class ApiAccessTokenFilterTest {
                 .build();
     }
 
+    /** A filter for which one sign-in, {@link #SIGNED_OUT}, signed out. */
     private static ApiAccessTokenFilter filter(String token, InetAddress bindAddress) {
         ApiAccessToken accessToken = new ApiAccessToken(token);
-        return new ApiAccessTokenFilter(accessToken, new AccessTokenCookie(accessToken), bindAddress);
+        ISignInService signIns = mock(ISignInService.class);
+        when(signIns.isSignedOut(SIGNED_OUT)).thenReturn(true);
+        return new ApiAccessTokenFilter(accessToken, new AccessTokenCookie(accessToken), signIns, bindAddress);
     }
 
     private static Cookie cookieHolding(String value) {
@@ -76,16 +86,17 @@ class ApiAccessTokenFilterTest {
 
     @Test
     void theCookieIsAcceptedFromTheServersOwnPageAndRenewed(CapturedOutput output) throws Exception {
-        mvc(TOKEN).perform(get("/api/llm/settings").cookie(cookieHolding(TOKEN)).header(FETCH_SITE, "same-origin"))
+        mvc(TOKEN).perform(get("/api/llm/settings").cookie(cookieHolding(COOKIE)).header(FETCH_SITE, "same-origin"))
                 .andExpect(status().isOk())
-                .andExpect(cookie().value(AccessTokenCookie.NAME, TOKEN))
+                // The renewal keeps the sign-in, so signing this browser out later still ends this cookie.
+                .andExpect(cookie().value(AccessTokenCookie.NAME, COOKIE))
                 .andExpect(cookie().maxAge(AccessTokenCookie.NAME, NINETY_DAYS_IN_SECONDS));
         assertFalse(output.getAll().contains(TOKEN));
     }
 
     @Test
     void aCookieRequestThatAnotherWebsiteStartedIsRejected(CapturedOutput output) throws Exception {
-        mvc(TOKEN).perform(put("/api/llm/keys/openai").cookie(cookieHolding(TOKEN))
+        mvc(TOKEN).perform(put("/api/llm/keys/openai").cookie(cookieHolding(COOKIE))
                         .header(HttpHeaders.HOST, "tyler.example")
                         .header(HttpHeaders.ORIGIN, "https://evil.example")
                         .header(FETCH_SITE, "cross-site")
@@ -99,9 +110,38 @@ class ApiAccessTokenFilterTest {
         assertFalse(output.getAll().contains(TOKEN));
     }
 
+    /**
+     * A late answer to a request from before the sign-out gives the browser this cookie back. The
+     * refusal expires nothing: it could arrive after the user's next sign-in and remove the new cookie.
+     */
+    @Test
+    void aCookieWhoseSignInSignedOutIsRejectedAndSetsNoCookie(CapturedOutput output) throws Exception {
+        mvc(TOKEN).perform(put("/api/llm/keys/openai").cookie(cookieHolding(SIGNED_OUT_COOKIE))
+                        .header(FETCH_SITE, "same-origin")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"apiKey\":\"SYNTHETIC_KEY\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "TylerToken"))
+                .andExpect(content().json("{\"error\":\"Unauthorized\"}"))
+                .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+        verifyNoInteractions(keys);
+        assertTrue(output.getAll().contains("of a browser that signed out: PUT /api/llm/keys/openai"));
+        assertFalse(output.getAll().contains(TOKEN));
+    }
+
+    /** How a user signs in again while the browser still holds the cookie that a late answer gave it. */
+    @Test
+    void theTokenHeaderLetsARequestInThoughItsCookieSignedOut() throws Exception {
+        mvc(TOKEN).perform(get("/api/llm/settings").header(ApiAccessTokenFilter.HEADER, TOKEN)
+                        .cookie(cookieHolding(SIGNED_OUT_COOKIE)).header(FETCH_SITE, "same-origin"))
+                .andExpect(status().isOk());
+    }
+
+    /** The token alone is the cookie of a browser that signed in before sign-ins had IDs. */
     @ParameterizedTest
-    @ValueSource(strings = {"", "wrong", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"})
-    void aCookieWithoutTheTokenIsRejectedAndNotRenewed(String value) throws Exception {
+    @ValueSource(strings = {"", "wrong", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.not-a-sign-in",
+            "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff.0123456789abcdef0123456789abcdef"})
+    void aCookieOfAnotherFormOrWithoutTheTokenIsRejectedAndNotRenewed(String value) throws Exception {
         mvc(TOKEN).perform(get("/api/llm/settings").cookie(cookieHolding(value)).header(FETCH_SITE, "same-origin"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
@@ -110,7 +150,7 @@ class ApiAccessTokenFilterTest {
     @Test
     void theTokenHeaderDecidesWhenItIsSentSoACookieCannotLetAWrongTokenIn() throws Exception {
         mvc(TOKEN).perform(get("/api/llm/settings").header(ApiAccessTokenFilter.HEADER, "f".repeat(64))
-                        .cookie(cookieHolding(TOKEN)).header(FETCH_SITE, "same-origin"))
+                        .cookie(cookieHolding(COOKIE)).header(FETCH_SITE, "same-origin"))
                 .andExpect(status().isUnauthorized());
     }
 

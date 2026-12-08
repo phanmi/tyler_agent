@@ -147,10 +147,9 @@ Closing Tyler and opening it again shows the conversation as the server has save
 1. Open **Settings**.
 2. Under **This browser**, tap **Sign out**.
 
-Tyler shows the token screen again. Three things to know:
+Tyler shows the token screen again. Two things to know:
 
 - **Signing out covers one place.** Other phones stay signed in. If one phone asked for the token both in the browser and on the home screen, sign out in both.
-- **Close Tyler's other tabs first.** A tab that is still waiting for an answer can sign the phone in again when the answer arrives. [#130](https://github.com/phanmi/tyler_agent/issues/130) is for closing this gap.
 - **Signing out needs the server.** Without a connection Tyler says `Could not sign out, so this browser is still signed in. Check the connection and try again.`
 
 ## When the token is replaced on the server
@@ -187,6 +186,7 @@ Tyler shows the token screen whenever the server does not accept what the phone 
 - **The browser dropped its cookies.** Clearing the browser's data does that, and so does closing a private tab.
 - **The address is another one.** A sign-in belongs to one address.
 - **Tyler was opened from the home screen for the first time.**
+- **You signed out and signed in again while another tab of Tyler was still waiting for an answer.** When that answer arrives, it can undo the new sign-in.
 
 ## Remove Tyler from a phone
 
