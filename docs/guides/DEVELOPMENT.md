@@ -201,7 +201,7 @@ tyler_agent/
 
 **The home screen.** `frontend/public/` holds `manifest.webmanifest` and the icons, and `index.html` links them. The manifest makes Tyler a standalone, upright app with its own name. `icons/icon.svg` is the drawing. The PNG files are that drawing at the sizes a phone asks for. The full-bleed ones, for a launcher that cuts its own shape and for an iPhone, are the same drawing with square corners.
 
-**One ID for each message.** `useMessageUnderWay` sends each message under an ID of its own, new for each press of Send. The backend runs a message once for each ID. So a chat request that the browser sends a second time by itself, when its connection breaks, starts no second run.
+**One ID for each message.** `useMessageUnderWay` sends each message under an ID of its own, new for each press of Send. The backend runs a message once for each ID. So a chat request that the browser sends a second time by itself, when its connection breaks, starts no second run. Chrome does so through Caddy when its connection to Caddy is reset or closed while the chat waits, and when it finds that connection dead. The page is told of one request and one answer. The [record of step 24](../records/PHONE_FRONTEND.md#2026-12-07-pr-d-step-24-chrome-through-caddy) has what was tried.
 
 **A chat that is cut off.** When a chat request ends without an answer of the backend's, `sendMessage` throws `ChatCutOffError`. Three things end a request so:
 

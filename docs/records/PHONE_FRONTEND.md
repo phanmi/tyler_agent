@@ -499,7 +499,7 @@ Step 15 was reported as good on 2026-12-03, with no detail. The entries below th
 - **Whether adding Tyler to the home screen from the development machine behaves as it will from the server.** The development machine has a private certificate, and Android may treat such a site differently when it is added to the home screen. Only the phones can show it, once step 12 has added the manifest. The answer decides whether step 15 can be done in full before the server is switched on.
 - **How Safari on an iPhone treats the on-screen keyboard.** Chrome on Android makes the page shorter, as the viewport tag asks, from version 108. Samsung Internet is built on the same engine, and whether it does the same is for the check on the Galaxy. Safari does not follow that tag. It moves the page so that the field in use shows, and whether that leaves the chat usable is for the first check on an iPhone. No code was written for Safari without a phone to try it on.
 - **Whether a phone leaves a chat request waiting for ever when it puts the page to sleep.** Step 13 acts when the request fails. A request that never ends would leave the screen at "Thinking...". Step 15 finds out, by locking the phone while Tyler answers. What the page does about such a request is for [#132](https://github.com/phanmi/tyler_agent/issues/132) (D16).
-- **Whether a browser sends a chat request a second time by itself when it comes through Caddy.** Chrome did so against a stand-in backend that broke a connection Chrome had used before. The [record of step 13](#2026-12-01-pr-b-steps-10-to-13) has the detail. [#132](https://github.com/phanmi/tyler_agent/issues/132) is for the backend to run such a message once, and it asks for this to be tried.
+- **Whether a phone's browser sends a chat request a second time by itself.** Chrome on the development machine does so through Caddy when its connection to Caddy breaks, as [step 24](#2026-12-07-pr-d-step-24-chrome-through-caddy) saw. It was not tried on a phone, in Samsung Internet or Safari, or over HTTP/3. The backend runs a message once for each ID, whichever browser sends it twice.
 - **What page width the Galaxy reports.** The layout was looked at for 360, 384 and 412 pixels.
 - **When an iPhone is checked, and which one.** D14 leaves the iPhone out of step 9 for now. Step 15 asks for an iPhone again.
 - **Whether signing in works in Safari on an iPhone.** The sign-in of PR A was run in Chromium on the development machine and in the Galaxy's two browsers, which are built on the same engine. It was run in no Safari.
@@ -1564,3 +1564,58 @@ The maintainer started the step with the same words, "A, commit and push step 22
 - **Documents:** the developer guide says who has a given-back message, and no longer lists #134 as not covered.
 
 Step 24 is next.
+
+### 2026-12-07 PR D: step 24, Chrome through Caddy
+
+The maintainer started the step with the words "commit and push step 23, then start step 24". Step 23 was committed and pushed first.
+
+- **The question** of #132: does Chrome send a chat request again by itself when its connection breaks, with Caddy between it and the backend? Step 13 saw it without Caddy.
+- **Yes, when Chrome's connection to Caddy breaks while the chat waits for its answer.** In each of these cases the backend got the chat request twice, under the same ID:
+
+  | What became of Chrome's connection to Caddy | They spoke | When the second request arrived |
+  |---|---|---|
+  | It was reset | HTTP/2 | 2 to 3 ms after Caddy dropped the first |
+  | It was closed | HTTP/2 | the same |
+  | It was reset | HTTP/1.1 | the same |
+  | It was closed | HTTP/1.1 | the same |
+  | It went dead without a word, and the user opened the calendar 12 seconds later | HTTP/2 | 10 seconds after the calendar was opened |
+
+  - **The page cannot see it.** Chrome told the page of one request and one answer, and the page showed the reply as usual.
+  - **The second request came on a new connection of Chrome's.** Caddy logged no error.
+  - **A dead connection is found by the next request.** Nothing happened for the 12 seconds in which the chat alone waited on it. Ten seconds after the calendar asked for its day, Chrome gave the connection up and sent the chat request again on a new one.
+- **No, in every other case that was tried.** The backend got the chat request once, or never:
+
+  | Case | What Chrome got for the chat request | What the page did |
+  |---|---|---|
+  | The backend took the message, finished its run, and broke its own connection before any answer. This is the case of step 13. | 502 from Caddy | Asked what became of the message, and showed the reply. |
+  | The backend was down. | 502 from Caddy, at once | The question got 502 too, so the page said that it could not find out, with the message field closed. A backend that knows no message was then started. After **Try again** the page said that the server cannot tell, and the message was back in the field. |
+  | The page cancelled the waiting request, as it does when it is shown again. | Nothing: the request was cancelled | Asked, waited until the run had ended, and showed the reply. |
+  | The connection went dead without a word, and 14 seconds later the page was told that it is shown again. | Nothing: the request was cancelled | Asked on the dead connection. Chrome gave that up after 10 seconds and sent the question on a new one. The page showed the reply 10 seconds after the return. |
+  | Caddy had a limit of 2 seconds on the backend's answer, which the repository's configuration does not have. | 504 from Caddy | The question got 504 too, so the page said that it could not find out. After **Try again**, when the run had ended, it showed the reply. |
+
+- **What Caddy sends with its own 502 and 504:** the status, `Server: Caddy` and `Content-Length: 0`, with no body. Nothing in it is the backend's error text, so the page takes it for a cut-off chat, as answer 5 of the design has it.
+- **Caddy sent no request to the backend a second time.** Its documentation says that it tries again only when it is configured to, and the repository's configuration does not ask for it.
+- **Caddy drops its request to the backend when Chrome's connection goes,** or when the page cancels. The stand-in saw its connection close at that moment, and its run went on. Step 13 saw that the real backend finishes its run too.
+- **What this means for the PR:**
+  - The repeat that #132 describes happens behind Caddy too. Before this PR, each of the five cases would have run the message twice.
+  - The backend now starts one run for an ID. Step 20's tests show that for the real application, with two requests over HTTP. In this check the stand-in did the same, so it shows what Chrome and Caddy do, and not what the backend does.
+  - A request that the page cancelled is not sent again. The entry on [the four questions](#2026-12-07-pr-d-the-four-questions-are-decided) had left that and Caddy's 502 and 504 for this step.
+- **How it was tried:**
+  - **Chrome 158,** headless, on the development machine, with the page of this branch as built, at the size of a phone.
+  - **Caddy 2.11.9** with `caddy/Caddyfile.development`. Two things differed, so that nothing appeared on the screen and nothing was installed. Caddy listened on loopback only, without the redirect server and the admin endpoint. Chrome accepted Caddy's certificate by the keys of the certificates that Caddy presents, and not through an installed root.
+  - **A relay between Chrome and Caddy,** which stands for the network between a phone and the machine. It passes on what it gets. When told, it resets Chrome's connections, closes them, or passes nothing more in either direction and tells nobody.
+  - **A stand-in backend behind Caddy.** It speaks the chat request and the question of this PR, starts one run for an ID, and counts what arrives.
+  - **Chrome's HTTP/3 was switched off,** so every request went through the relay. For the two cases over HTTP/1.1, its HTTP/2 was switched off too.
+  - **Each case ran twice,** with the same outcome. The script of the check is not part of the repository.
+- **Not checked:**
+  - **The real backend.** A run that is held needs a model, so the stand-in took its place.
+  - **A phone, Samsung Internet and Safari.**
+  - **HTTP/3,** which Caddy offers. The relay passes TCP only.
+  - **A dead connection over HTTP/1.1.** The relay stops passing what it gets, and the machine still answers for the connection. So the case shows only what Chrome finds out by asking over HTTP/2.
+  - **A page that really goes away and comes back.** A headless Chrome's page is always shown, so the script gave the page the event that it gets on its return.
+  - **A 504 under the repository's configuration.** That configuration sets no limit on the backend's answer, so the 504 was made with a limit added. The agent's reading, not tried: without that limit Caddy can give up only on connecting to the backend, and a backend on the same machine takes or refuses a connection at once.
+- **Documents:** the developer guide names the cases in which Chrome sends again. The entry under [Not known yet](#not-known-yet) now asks about a phone's browser.
+- **For the PR's description:** #132 asks that the PR says what was seen. The two tables and what they mean go there.
+- **No code changed,** so no check of the code was run. The links of the documents were checked.
+
+Step 25 is next. It is the design for #130, and it waits for the maintainer's word.
