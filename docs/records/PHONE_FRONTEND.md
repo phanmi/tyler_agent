@@ -52,6 +52,7 @@ This tracker covers issue #123: running the frontend on iPhone and Android as a 
 | D38 | 2026-12-08 | The page keeps cancelling its own requests when it signs out. The server is what keeps a signed-out browser out. The cancelling keeps a late answer to the page's own requests from putting the old cookie in the place of a new sign-in's. That is option A of [Q11](#q10-to-q12-decided-as-d37-to-d39). |
 | D39 | 2026-12-08 | A late answer after the next sign-in stays possible. When the user signs out and signs in again, and only then an answer arrives to a request that another tab had under way from before the sign-out, the browser holds the old cookie, the server refuses it, and the user signs in once more. That is option A of [Q12](#q10-to-q12-decided-as-d37-to-d39). |
 | D40 | 2026-12-08 | In the food calendar, a delete that is confirmed while the day is being read again deletes what the confirmation names: the one record, or the records of the day. This decides the first acceptance criterion of [#136](https://github.com/phanmi/tyler_agent/issues/136), which left open whether such a confirm deletes or says that it did not. It is option A of [Q13](#q13-decided-as-d40). |
+| D41 | 2026-12-08 | The seven findings of the two reviews of PR D are decided as the agent proposed, in the words "all as proposed, post them and apply the fixes". Two of them leave what happens as it is: a question about a message keeps its request thread until the message's run has ended, and after a cancelled chat the reason for a failed run is not shown, which also reaches the desktop app. One changes a sentence of the [design for signing out](#pr-d-signing-out-on-the-server): after a sign-out that no answer confirmed, the page no longer says that the browser is still signed in. The [execution record](#2026-12-08-pr-d-the-pr-is-opened-and-the-two-reviews-are-decided) has each finding. |
 
 ### Points in #123 the maintainer has not confirmed
 
@@ -438,7 +439,7 @@ It gives each sign-in an ID, and has the server remember the IDs that signed out
 
 - **A table of the IDs that signed out,** through a DAO, in a SQLite database of its own in the workspace. The workspace is on the server's data volume, so the table is there after a restart and after a deployment.
 - **A copy in memory decides.** The service reads the table once when the backend starts, and the filter asks the copy. So no request waits for the database, and none fails because the database could not be read.
-- **A sign-out writes the table first and the copy second.** When the write fails, the sign-out fails with the backend's error and the cookie is not expired. The page then says that the browser is still signed in, as it does today when signing out fails.
+- **A sign-out writes the table first and the copy second.** When the write fails, the sign-out fails with the backend's error and the cookie is not expired. The page then says that the browser is still signed in, as it does today when signing out fails. (The review of PR D changed that sentence, by D41: the page says that the sign-out could not be confirmed, because an answer that is lost after the write leaves a browser that the server has signed out.)
 - **An ID is kept for good.** One sign-out adds one row of 32 characters, and nothing removes a row. The token in a cookie has no end, so a cookie with that ID can turn up for as long as the token is the same.
 - **The model's file tools cannot reach the database.** The service names it as a file of the application's own (`IApplicationOwnedFiles`).
 - **The desktop app gets the empty database too.** It never writes to it, because it signs no browser in.
@@ -1902,3 +1903,57 @@ It is [#137](https://github.com/phanmi/tyler_agent/issues/137). The change is in
 - **Not changed:** the text of #137. Its note on the other two modes is answered above.
 
 The steps of PR D are built. [The PC check](#the-pc-check), `/code-review` and the PR follow on the maintainer's word.
+
+### 2026-12-08 PR D: the PR is opened, and the two reviews are decided
+
+The maintainer asked for step 28 to be committed and pushed, for a PR, and for `/code-review` after it. `CLAUDE.md` asks for the review before the PR. The maintainer chose the other order.
+
+- **PR D is [#145](https://github.com/phanmi/tyler_agent/pull/145),** "Run a chat message once and sign out on the server (PR D of #123)". Its description closes the six issues of D34 and says what step 24 saw. It does not close #123: the check on an iPhone is open, and closing #123 is the maintainer's.
+- **The PC check, part 2.** On the PR as it was opened, CI's "Windows packaged smoke" job passed, and so did "Build and test" and "Backend container smoke". That was the first run of PR D's tests on Ubuntu.
+- **Two reviews** read the PR as it was opened: an automated one with two findings, and `/code-review` with six. One of the six is the automated review's second, so there are seven. `/code-review` left two more out because this record has them as decided: D32, and the two older DAOs' own copies of the code that reads SQL.
+- **Each finding was checked against the code** and went to the maintainer with its options. The maintainer decided all seven in the words "all as proposed, post them and apply the fixes" (D41). The agent takes these words for the comments on the PR and for the changes in the working copy, and not for a commit.
+
+| | Finding | From | How it was checked | Decision | What was done |
+|---|---|---|---|---|---|
+| 1 | A question about a message holds a request thread until the message's run has ended. The page gives its question up and asks anew each time it is shown again (D35), and the thread of the question that was given up keeps waiting. | The automated review | Read in the code. The wait ends with the run: after the lane's queue wait plus the run's time limit at the latest, which is 30 seconds and 5 minutes by default. Tomcat runs with its default of 200 request threads, so using them up takes about 200 returns to the page while one run goes on. That was not tried. | A | The wait stays. Its bound is in the comment of `awaitEnd` in `ChatMessageRuns` and in the developer guide's table of endpoints. |
+| 2 | "Clear conversation" is open while a cut-off message is settled, so what the server says about the message can land on an emptied screen. | Both reviews | A throwaway test on the real components: the button was open while the page asked, and an answer after the clear left Tyler's reply alone on the screen. On the server a clear waits in the conversation lane behind the run. `main` has the same button beside a recovery that reads the conversation again, and PR D makes the wait as long as the run. | A | `App` closes the button until the recovery is idle again, as it does the composer. |
+| 3 | After a cut-off chat, Tyler's reply can be shown twice. | `/code-review` | A throwaway test on the real components: when the answer landed and the page was shown again before React had drawn the screen anew, the page asked a second time and showed the reply twice. The review named the other order: the return first, and the answer before React has run the effect's cleanup. That gap is there only when React hands control back between its commit and the cleanup, and it was not made. Nothing is saved twice in either order. | A | In `useCutOffRecovery`, the first of a reload's success and the return to the page stands. After a success the return starts no reload. At the return the reload is abandoned at that moment, and no longer only in the effect's cleanup, so an answer that lands next is not used. The return still starts a failed reload anew. |
+| 4 | After a cancelled chat, the reason for a failed run is not shown: the page shows one of its own two lines, and not, for example, that the provider refused the key. | `/code-review` | Read in the code: it is the table of the approved design, and the answer to the question has no error text. A bare Electron 44.3.0 window that was minimized and brought back reported `hidden` and then `visible`. So this reaches the desktop app, where the error's text stood before PR D. The app itself was not tried. | A: won't fix | Nothing. The line that is shown is true, and a message that is sent again and fails again shows the reason. |
+| 5 | A write that a validator refused counts as one that may be saved. | `/code-review` | It is D33. | Decided before | Nothing. |
+| 6 | Settings can say that the browser is still signed in when the server has signed it out. | `/code-review` | Read in the code: `SessionController` has the sign-out recorded before it answers. When the answer is lost, the request fails in the browser and the card said "Could not sign out, so this browser is still signed in", while the filter refuses the cookie from then on. Before PR D a lost answer left a cookie that the server still took. | A | The card says "Could not confirm the sign-out, so this browser may still be signed in. Check the connection and try again." The phone guide has the new sentence, and says to tap Sign out again. This changes one sentence in point 2 of the [design for signing out](#pr-d-signing-out-on-the-server). |
+| 7 | `ChatMessageRuns` writes the error code `REQUEST_CANCELLED` as a string. | `/code-review` | Read in the code: PR D added this one, and nine more are in `ConversationLane` and `PythonWorker` from before. `CLAUDE.md` asks for named error codes. | A | `ProtocolException.REQUEST_CANCELLED` names the code, and the three classes use the name. The other codes of the protocol stay strings. |
+
+- **New tests:**
+  - **Finding 2,** in `ChatCutOff.test.tsx`: the button is closed while the page asks and while it could not find out, and open once the message is settled.
+  - **Finding 3,** in `ChatCutOff.test.tsx`, both inside one `act`, in which React draws nothing: the answer and then the return give one question and one reply. The return and then an answer to the old question give a question that is given up at the return itself, a second question, and one reply.
+  - **Finding 6,** in `SessionGate.test.tsx`: after a sign-out that the stand-in server took and whose answer was lost, the card claims no sign-in, and the next press of Sign out shows the token screen. The two tests that expected the old sentence expect the new one.
+- **Shown to fail.** The code was changed in one place at a time, the tests were run, and the change was taken back:
+
+| What was changed | The tests that failed |
+|---|---|
+| `useCutOffRecovery` as it was before the fix | Both tests of finding 3. |
+| The return also starts a reload after a success. | The test with the answer first. |
+| A success does not mark the reload as over. | The test with the answer first. |
+| The return does not abandon the reload at once. | The test with the return first. |
+| The button is closed while Tyler thinks only. | The test of finding 2. |
+| The button and the composer are closed only while the page asks. | The test of finding 2, and three tests of the composer. |
+| The card's old sentence | The three tests that expect the new one. |
+| Another value for `ProtocolException.REQUEST_CANCELLED` | One test each of `ChatMessageRuns`, `ConversationLane` and `PythonWorker`, which expect the code as a string. |
+
+- **Checks:**
+  - **`mvn clean test`,** three runs on the same code: two had 1,045 tests, no failure and 5 skipped. The one between them had one failure, which is under "Seen besides". Finding 7 adds no test: the three tests above hold the code's value.
+  - **`npm run check`** from `frontend/`: exit 0, with 183 UI tests in 14 files, 55 start-up tests and 3 version tests.
+  - **Python:** not run. Nothing of it changed.
+  - **The links of the documents.**
+- **Documents:** the developer guide says that "Clear conversation" is closed with the composer, that the first of an answer and the return stands, and how long a question can hold its thread. The phone guide has the card's new sentence, and names "Clear conversation" beside the message field in its two lines about a cut-off message.
+- **On the PR:** a reply in each of the automated review's two threads, a comment for each of findings 3, 4, 6 and 7, and the description's table of the seven findings. Each has the options and the decision.
+- **Not checked:**
+  - **A browser,** for findings 2, 3 and 6. Their tests drive the real components in jsdom.
+  - **The second order of finding 3 as it happens in a browser.** The test shows that the question is given up at the return, which closes the gap.
+  - **The desktop app itself,** for finding 4.
+  - **A server that runs out of request threads,** for finding 1.
+- **Seen besides:** one of the three Java runs failed in `FileSandboxTest.rootReplacedByAnotherDirectoryIsRejectedOnEveryPlatform`, which expects the sandbox to refuse a workspace folder that another folder has replaced. PR D changes neither that test nor `FileSandbox`.
+  - **Why it can fail:** on Windows a folder has no file key in Java, so `FileSandbox` knows its workspace folder by the folder's creation time. A folder that takes the place of another within one tick of the clock gets the same creation time, and is taken for the old one.
+  - **How often:** a small Java program moved a folder away and made a new one in its place, 300 times in a run. One of two runs had one pair with the same creation time.
+  - **Not acted on.** It is outside the six issues.
+- **Not changed:** the texts of the issues.
