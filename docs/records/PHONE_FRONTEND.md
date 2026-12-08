@@ -47,6 +47,10 @@ This tracker covers issue #123: running the frontend on iPhone and Android as a 
 | D33 | 2026-12-07 | A write that Java refused keeps counting as one that may be saved. `saved` stays what the session's ledger holds (D30), and the ledger marks every write operation that failed as one whose end is not known. So the page warns about the Calendar for a message whose write a validator refused, where nothing was saved. It is option A of [the finding of step 20](#2026-12-07-pr-d-a-refused-write-still-counts-as-maybe-saved), decided in the words "A, commit and push step 20, then start step 21". |
 | D34 | 2026-12-07 | PR D resolves every open issue numbered 130 to 137: [#130](https://github.com/phanmi/tyler_agent/issues/130), [#132](https://github.com/phanmi/tyler_agent/issues/132), [#133](https://github.com/phanmi/tyler_agent/issues/133), [#134](https://github.com/phanmi/tyler_agent/issues/134), [#136](https://github.com/phanmi/tyler_agent/issues/136) and [#137](https://github.com/phanmi/tyler_agent/issues/137). The numbers 131 and 135 are merged PRs of this work. This widens D17 by #130, #136 and #137, and it takes the place of the small PR of its own that #136 was to get. The maintainer set it in the words "I want to make a requirement where all issues from 130 to 137 needs to be resolved by this pr". The [execution record](#2026-12-07-pr-d-it-resolves-every-open-issue-from-130-to-137) says what follows, and what in it is the agent's reading. |
 | D35 | 2026-12-07 | A question about a message that still waits when the page is shown again is cancelled and asked anew. So `useCutOffRecovery` does not stay as it is, which changes answer 7 of the [design for PR D](#pr-d). It is option A of [Q9](#q9-decided-as-d35), decided in the words "A, commit and push step 22, then start step 23". |
+| D36 | 2026-12-08 | The [design for signing out on the server](#pr-d-signing-out-on-the-server) is approved as it was proposed, in the words "all as proposed". The same words decided its three questions as A (D37 to D39). The agent takes them for the start of step 26 too, and not for a commit. The [execution record](#2026-12-08-pr-d-the-design-for-signing-out-is-approved) says why. |
+| D37 | 2026-12-08 | The cookie holds the token and the ID of its sign-in. This changes D4 in that one point: the token is still in the cookie, and it is still the proof. That is option A of [Q10](#q10-to-q12-decided-as-d37-to-d39). |
+| D38 | 2026-12-08 | The page keeps cancelling its own requests when it signs out. The server is what keeps a signed-out browser out. The cancelling keeps a late answer to the page's own requests from putting the old cookie in the place of a new sign-in's. That is option A of [Q11](#q10-to-q12-decided-as-d37-to-d39). |
+| D39 | 2026-12-08 | A late answer after the next sign-in stays possible. When the user signs out and signs in again, and only then an answer arrives to a request that another tab had under way from before the sign-out, the browser holds the old cookie, the server refuses it, and the user signs in once more. That is option A of [Q12](#q10-to-q12-decided-as-d37-to-d39). |
 
 ### Points in #123 the maintainer has not confirmed
 
@@ -61,25 +65,29 @@ This tracker covers issue #123: running the frontend on iPhone and Android as a 
 
 ### Waiting for a decision
 
-The three questions of [the design for signing out on the server](#pr-d-signing-out-on-the-server). The design waits for the maintainer's approval with them. The agent proposes A for each.
+Nothing is waiting.
+
+### Q10 to Q12, decided as D37 to D39
+
+The three questions of [the design for signing out on the server](#pr-d-signing-out-on-the-server). The maintainer chose A for each on 2026-12-08, in the words "all as proposed", and approved the design with them (D36). The agent had proposed A for each.
 
 **Q10. What the cookie holds.** #130 asks the design to say what becomes of D4.
 
-- **A. The token and the ID of the sign-in (proposed),** as answer 1 says. The token stays the proof, and the ID only says which sign-in a cookie belongs to. D4 changes in that one point.
+- **A. The token and the ID of the sign-in (chosen),** as answer 1 says. The token stays the proof, and the ID only says which sign-in a cookie belongs to. D4 changes in that one point.
 - **B. The ID and a keyed hash of it, and no longer the token.** The server makes the hash with the token as its key. So it still keeps no list of the sign-ins it gave out, and a new token still signs every browser out.
   - The token is then in no browser. Someone who copies a cookie out of a phone holds that one sign-in, and signing that phone out ends the copy too. With A the copy holds the token, and only a new token ends it.
   - It costs the hash and its tests, and D4 changes more. #130 leaves replacing the token out of its scope.
 
 **Q11. The page's own cancelling when it signs out.** #130 leaves it to the design whether it stays.
 
-- **A. It stays (proposed),** as answer 5 says. The page's code does not change but for a comment.
+- **A. It stays (chosen),** as answer 5 says. The page's code does not change but for a comment.
 - **B. It goes.** `api.ts` loses the signal that every request shares, what joins it to a request's own signal, and their tests.
   - The page gets smaller, and a sign-out that fails no longer cuts a running chat off.
   - The case of answer 6 can then happen with one tab: the user signs out while Tyler answers, signs in again before the answer arrives, and is asked for the token a second time.
 
 **Q12. A late answer after the next sign-in,** which is answer 6.
 
-- **A. It stays possible (proposed).** It takes a second tab with a request under way, and a sign-out and a new sign-in before that request is answered. It costs pasting the token once more.
+- **A. It stays possible (chosen).** It takes a second tab with a request under way, and a sign-out and a new sign-in before that request is answered. It costs pasting the token once more.
 - **B. The server decides on the renewal when the answer is ready,** and not when the request arrives. The filter then holds every answer to a cookie request back until the work is done, and leaves the cookie off when the ID signed out meanwhile.
   - It closes the case, but for the moment between that look and the answer leaving.
   - Every answer to a phone's page is then kept in memory before it is sent. That changes the way of every request, for a case that costs one more sign-in.
@@ -394,7 +402,7 @@ It changes what the chat request holds, and adds one request beside it. The desi
 
 ### PR D: signing out on the server
 
-It gives each sign-in an ID, and has the server remember the IDs that signed out. The design below was written in step 25, for [#130](https://github.com/phanmi/tyler_agent/issues/130). Its three questions wait for the maintainer ([Q10 to Q12](#waiting-for-a-decision)), and it proposes A for each. No code is written before it is approved.
+It gives each sign-in an ID, and has the server remember the IDs that signed out. The design below was written in step 25, for [#130](https://github.com/phanmi/tyler_agent/issues/130). The maintainer approved it on 2026-12-08 (D36), and decided its three questions as it proposed ([D37 to D39](#q10-to-q12-decided-as-d37-to-d39)). It stands here as it was approved. The [execution record](#2026-12-08-pr-d-step-26-the-server-remembers-who-signed-out) says where the code differs from it.
 
 **How it is today.**
 
@@ -1721,7 +1729,7 @@ Step 25 is next. It is the design for #130, and it waits for the maintainer's wo
 
 The maintainer started the step with the words "commit and push step 24, then start step 25". Step 24 was committed and pushed first.
 
-- **What was done:** the [design](#pr-d-signing-out-on-the-server) is written, with three questions for the maintainer ([Q10 to Q12](#waiting-for-a-decision)). No code was written.
+- **What was done:** the [design](#pr-d-signing-out-on-the-server) is written, with three questions for the maintainer ([Q10 to Q12](#q10-to-q12-decided-as-d37-to-d39)). No code was written.
 - **What was read for it:** #130, `ApiAccessTokenFilter`, `AccessTokenCookie`, `SessionController` and their tests, the page's `signOut`, the backend standards, and how `AgentPersistenceIntegrationTest` holds a run and starts the application again.
 - **What follows #130's candidate:** an ID for each sign-in in the cookie, the IDs that signed out kept over a restart, and a filter that refuses them.
 - **What in the design is the agent's,** and the maintainer's to change:
@@ -1736,3 +1744,76 @@ The maintainer started the step with the words "commit and push step 24, then st
 - **Checked:** the links of the documents.
 
 The design waits for the maintainer's approval and for the answers to Q10 to Q12. Step 26 follows on the maintainer's word.
+
+### 2026-12-08 PR D: the design for signing out is approved
+
+The maintainer answered the report of step 25 with the words "all as proposed".
+
+- **What the words decide:** the [design](#pr-d-signing-out-on-the-server) is approved (D36), and its three questions are decided as A (D37 to D39).
+- **The agent's reading:** the words start step 26 too. The report that they answered ended with "Step 26 builds this once you approve; tell me also whether to commit and push the design." The maintainer approved, and said nothing about a commit. So step 26 was built, and nothing of steps 25 and 26 was committed or pushed.
+
+### 2026-12-08 PR D: step 26, the server remembers who signed out
+
+It is the backend's part of [#130](https://github.com/phanmi/tyler_agent/issues/130), built as the [design](#pr-d-signing-out-on-the-server) says.
+
+- **What was built:**
+  - **`POST /api/session` gives each sign-in an ID,** and the cookie holds it beside the token, as `<token>.<ID>`. A renewal keeps the ID.
+  - **`DELETE /api/session` records the ID** of the cookie that the request carries, in the table `sign_out` of `sign-out.sqlite` in the workspace, and then expires the cookie. A sign-out that cannot be written fails with HTTP 500, and the browser keeps its cookie.
+  - **`ApiAccessTokenFilter` refuses a cookie whose ID signed out,** with the usual 401, a log line of its own and no cookie. It asks `SignInService`, which read the table once at its start and answers from memory.
+  - **A cookie without an ID is no longer the cookie.** A phone that signed in to a development machine before this step gets the token screen once.
+  - **The model's file tools cannot reach the database.** `SignInService` names it as its own.
+  - **The page's code is as it was.** One comment in `api.ts` and one in its test give the reason that the cancelling now has (D38).
+- **Where the code differs from the design.** These are the agent's, and the maintainer's to change:
+  - **`SignInId`, a record in `model/session`,** is not in the design's list of classes. It is the one place that knows the form of an ID. The cookie reads an ID through it, and the service and the DAO take and give IDs of that type.
+  - **`SqlResources`, a helper in `dao`,** reads a DAO's SQL from the classpath. The food DAO and the workout DAO each have that code as a private method, and a third copy would have been repeated code. The two older DAOs keep their copies: changing them is outside #130, and the agent keeps away from the workout code because of the rule on #126 to #129.
+  - **The service names four files and not one:** the database, and the three files that SQLite may write beside it (`-journal`, `-wal`, `-shm`). `SandboxedSqliteDataSource` gives out that list, which it had for its own checks. The reason is the agent's reading and was not tried: SQLite reads a journal that it finds beside a database, so a file tool that could write one could change what the table holds.
+  - **The table has one column, the ID,** and recording an ID a second time changes nothing. Two tabs that sign out at the same moment both pass the filter, and both record.
+  - **The setting is `session.database-path`,** with `sign-out.sqlite` as its default. The default is declared once, in `SessionDatabaseConfig`, and `SESSION_DATABASE_PATH` sets it through Spring's binding, as the workout database's is set.
+  - **The log names a sign-in's ID** when it signs in and when it signs out. The ID proves nothing without the token.
+- **Tests, each shown to fail without what it checks:**
+  - **`SignOutIntegrationTest`,** over HTTP with the real application and the real worker. It plays the browser with the cookie that each answer set.
+    - A chat with the cookie is held in its run, `DELETE /api/session` follows, and then the chat's answer arrives with the renewed cookie. The server refuses that cookie and the cookie from before the sign-out. The token then signs the browser in again while it still holds the refused cookie. This is the test that #130 asks for.
+    - Of two sign-ins, one signs out. It is refused and the other is accepted, before and after the application is stopped and started again on the same workspace.
+    - The real wiring refuses the file tools the database.
+  - **Class by class:** `SignInIdTest`, `SignOutDAOSqliteTest` and `SignInServiceTest` on a real SQLite file, `SqlResourcesTest`, `AccessTokenCookieTest`, `ApiAccessTokenFilterTest` and `SessionControllerTest`. The last runs behind the real filter with the real service and table, and it has the sign-out whose write fails: the database's file is made a directory, as the food DAO's test does.
+  - **How it was shown:** 17 changes to the code, one at a time, each with the tests that should catch it, and each put back afterwards. Among them: the filter never refuses a signed-out ID, the refusal expires the cookie, the service reads nothing at its start, the service writes the copy and not the table, the copy is written before the table, the controller expires the cookie before it records, every sign-in gets the same ID, a renewal gives another ID, any text counts as an ID, the token in the cookie is not checked, the sign-out check comes before the token header, and the service names no file or only the database. Every one made at least one test fail.
+- **Chrome with two tabs,** through Caddy and against the backend of this branch. It ran twice, with the same outcome.
+
+  | | Step | What was seen |
+  |---|---|---|
+  | 1 | Tab A opens Tyler. | The token screen. The browser holds no cookie. |
+  | 2 | Tab A signs in with the token. | The app. The browser holds the cookie, for 90 days. |
+  | 3 | Tab B opens Tyler. | The app, with no token screen. |
+  | 4 | Tab B sends a chat. | The backend answers with 200 and the renewed cookie. The answer is kept back on its way to Caddy. |
+  | 5 | Tab A signs out. | 204, and the token screen. The browser holds no cookie. |
+  | 6 | The answer to tab B is let go. | Tab B gets 200 for its chat. The browser holds the cookie again, with the ID of the sign-in that signed out. |
+  | 7 | Tab B opens Settings. | 401 with `WWW-Authenticate: TylerToken`, and the token screen. |
+  | 8 | Tab A is loaded again. | 401 for both of its requests, and the token screen. The browser still holds the cookie. |
+  | 9 | Tab A signs in again and is loaded once more. | 204 and a cookie with a new ID. The app, and 200 for its requests. |
+
+  - **What it means:** Chrome takes the cookie of the late answer, as on [2026-11-29](#2026-11-29-pr-a-the-other-tab-goes-to-130). The server now refuses it, in both tabs. The backend's log has the line of a signed-out cookie for each refused request, and the token is in neither the backend's log nor Caddy's.
+  - **How it was made:**
+    - **Chrome 158,** headless, with two tabs of one profile, at the size of a phone.
+    - **Caddy 2.11.9** with `caddy/Caddyfile.development`, on loopback only and without the redirect server and the admin endpoint. Chrome accepted its certificate by the keys of the certificates that Caddy presents, and no root was installed.
+    - **The backend's jar of this branch,** started with the forwarded-headers setting of D13, on a workspace of its own. Its worker was the scripted one of the Java integration tests, so no model was called.
+    - **A relay between Caddy and the backend** passed everything on, and kept the answer to the chat request back until tab A had signed out. That is what made the answer late. In `SignOutIntegrationTest` the run itself is held.
+    - **The script is not part of the repository.**
+  - **Also seen, and not new:** Chrome reports the `DELETE /api/session` as cancelled by the page after its 204. The page cancels its requests a second time once it has that answer, and the request's own signal is among them.
+- **Checks:**
+  - **`mvn clean test`:** 1,045 tests, no failure, 5 skipped. The skipped ones are in the file sandbox's and the key service's tests, and none of them is a test of this step.
+  - **`npm run check`** from `frontend/`: exit 0, with 175 UI tests in 14 files.
+  - **Python:** not run. Nothing of Python, of the worker protocol or of `contracts/agent/` changed.
+  - **The links of the documents.**
+- **Documents:**
+  - **The developer guide:** the two rows of `/api/session`, the cookie's value, the rules for a cookie, a paragraph on why a sign-out is remembered on the server with what stays possible (D39), the new setting, and the sign-out database's configuration class. It no longer says that a request of another tab is not covered.
+  - **[Use Tyler on a phone](../guides/PHONE.md)** loses the advice to close Tyler's other tabs first, and names the case of D39 among the reasons for the token screen.
+  - **The file sandbox's document and the backend standards** name the sign-out database among the files of the application's own.
+- **Not checked:**
+  - **A phone, Samsung Internet and Safari.**
+  - **A real model.** Both the test and the Chrome check use the scripted worker.
+  - **The desktop app** was not started. It gets the empty database too. [The PC check](#the-pc-check) is made on the PR's last commit.
+  - **A cookie without an ID in a browser.** The filter's and the cookie's tests have it.
+  - **A SQL file that is there and cannot be read.** `SqlResources` turns that into a read failure, and no test makes it happen.
+- **Found on the way, and outside the six issues:** the food database and the workout database are not named as files of the application's own, so the path check of the model's file tools does not refuse them. This was read in the code and not tried. It was so before PR D.
+
+Step 27 is next, on the maintainer's word.
