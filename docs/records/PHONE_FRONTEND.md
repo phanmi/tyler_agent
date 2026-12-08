@@ -51,6 +51,7 @@ This tracker covers issue #123: running the frontend on iPhone and Android as a 
 | D37 | 2026-12-08 | The cookie holds the token and the ID of its sign-in. This changes D4 in that one point: the token is still in the cookie, and it is still the proof. That is option A of [Q10](#q10-to-q12-decided-as-d37-to-d39). |
 | D38 | 2026-12-08 | The page keeps cancelling its own requests when it signs out. The server is what keeps a signed-out browser out. The cancelling keeps a late answer to the page's own requests from putting the old cookie in the place of a new sign-in's. That is option A of [Q11](#q10-to-q12-decided-as-d37-to-d39). |
 | D39 | 2026-12-08 | A late answer after the next sign-in stays possible. When the user signs out and signs in again, and only then an answer arrives to a request that another tab had under way from before the sign-out, the browser holds the old cookie, the server refuses it, and the user signs in once more. That is option A of [Q12](#q10-to-q12-decided-as-d37-to-d39). |
+| D40 | 2026-12-08 | In the food calendar, a delete that is confirmed while the day is being read again deletes what the confirmation names: the one record, or the records of the day. This decides the first acceptance criterion of [#136](https://github.com/phanmi/tyler_agent/issues/136), which left open whether such a confirm deletes or says that it did not. It is option A of [Q13](#q13-decided-as-d40). |
 
 ### Points in #123 the maintainer has not confirmed
 
@@ -66,6 +67,20 @@ This tracker covers issue #123: running the frontend on iPhone and Android as a 
 ### Waiting for a decision
 
 Nothing is waiting.
+
+### Q13, decided as D40
+
+**Q13. A delete that is confirmed while the day is being read again.** The first acceptance criterion of [#136](https://github.com/phanmi/tyler_agent/issues/136) allows two outcomes: the confirm deletes what was captured, or it tells the user that nothing was deleted. The agent asked before [step 27](#2026-12-08-pr-d-step-27-the-food-calendars-two-faults) was built, and the maintainer chose A on 2026-12-08, by picking the option "A. Delete it" of the three.
+
+- **How it happens:** the user opens the confirmation for a record or for the day. A chat answer arrives, and the calendar reads the day again. The user confirms before that read is back.
+- **A. Delete it (chosen).** The confirmation holds the record's ID, or the date. The confirm deletes that, also while the day is being read again, and the day is then read anew.
+  - It is the smallest change: the confirm no longer asks whether the day is ready.
+  - "Delete all for this day" then also deletes a meal that the answer's run has just recorded and that the list had not shown yet. A confirm one moment before the answer arrives does the same without this change.
+- **B. Delete nothing, and say so.** The dialog closes, and the panel says that nothing was deleted because the day's records were being read again. The user looks at the new list and deletes again.
+  - Nothing is deleted from a list that the page knows to be out of date.
+  - It costs the user a second try, and the page a message of its own.
+- **C. Mixed.** One record is deleted as in A, because its ID is exact. "Delete all for this day" deletes nothing and says so as in B, because the day may hold a record that the user has not seen.
+  - It needs both paths and the tests of both.
 
 ### Q10 to Q12, decided as D37 to D39
 
@@ -531,7 +546,7 @@ The PR's Verification section records the three results, and names the Windows v
 
 ### PR D: one chat message, one run
 
-These steps are the agent's draft from the six issues that PR D resolves (D17, D34). The issues have the acceptance criteria. Those of #136 and #137 are the agent's draft, and the maintainer has not confirmed them. Steps 25 to 28 came with D34, and their order is the agent's draft too.
+These steps are the agent's draft from the six issues that PR D resolves (D17, D34). The issues have the acceptance criteria. Those of #136 and #137 are the agent's draft, and the maintainer has not confirmed them, but for the first of #136, which D40 decides. Steps 25 to 28 came with D34, and their order is the agent's draft too.
 
 | | Step | Needs the maintainer |
 |---|---|---|
@@ -543,7 +558,7 @@ These steps are the agent's draft from the six issues that PR D resolves (D17, D
 | 24 | Try through Caddy whether Chrome sends a chat request again when its connection breaks, and say in the PR what was seen (#132). | |
 | 25 | Write the design for signing out on the server (#130). It says what becomes of D4, and whether the page's own cancelling of its requests stays. | Approval |
 | 26 | In the backend, refuse after a sign-out what the browser held and what a late answer gives it, whichever tab the answer belongs to, and also after a restart. Every other signed-in browser stays signed in (#130). The developer guide and the [user guide](../guides/PHONE.md) then lose what they say about another tab. | |
-| 27 | In the food calendar, have a confirmed delete either delete what was confirmed or say that it did not. Read the shown day again after a chat answer that is an error (#136). | |
+| 27 | In the food calendar, have a confirmed delete either delete what was confirmed or say that it did not. By D40 it deletes. Read the shown day again after a chat answer that is an error (#136). | |
 | 28 | Have the development launcher end when it is stopped while its front server starts, with no server left listening (#137). | |
 | PC | **[The PC check](#the-pc-check), mandatory:** the desktop app still runs on a PC with this PR's changes. | |
 
@@ -1817,3 +1832,35 @@ It is the backend's part of [#130](https://github.com/phanmi/tyler_agent/issues/
 - **Found on the way, and outside the six issues:** the food database and the workout database are not named as files of the application's own, so the path check of the model's file tools does not refuse them. This was read in the code and not tried. It was so before PR D.
 
 Step 27 is next, on the maintainer's word.
+
+### 2026-12-08 PR D: step 27, the food calendar's two faults
+
+The maintainer started the step with the words "commit and push steps 25 and 26, then start step 27". Steps 25 and 26 were committed and pushed first, as three commits: the design as it was proposed, the code with its documents, and the record of the approval and of step 26.
+
+It is [#136](https://github.com/phanmi/tyler_agent/issues/136). The change is in the page only.
+
+- **Asked first:** [Q13](#q13-decided-as-d40). The issue's first criterion allows a confirm during a read of the day to delete, or to say that it did not. The maintainer chose that it deletes (D40).
+- **What was built:**
+  - **A confirmed delete deletes what its confirmation names,** whether or not the day is ready. `confirmDelete` in `useFoodDay.ts` asked whether the day was ready, closed the dialog and did nothing when it was not. That question is gone. The day is read anew after the delete, and a read that was started before is not shown.
+  - **The same holds when the read of the day failed** behind the open confirmation. That was the second way in which the day was not ready.
+  - **Opening a confirmation still needs a day that is ready.** Nothing can be asked for from a list that is not shown.
+  - **The calendar reads its day again after an answer that is an error.** `handleSend` in `App.tsx` did so after an answer, and the recovery after a cut-off chat does it when the server says so. The three places now call one function, `readRecordsAgain`.
+- **What is left as it was:**
+  - **A cut-off chat** reads the day when its recovery says so, and not at once. A test of the cut-off chat fails when the day is read at once.
+  - **A date that the user chooses behind an open confirmation** closes the confirmation, and nothing is deleted. The user did that, and a test has it.
+- **Tests, each shown to fail without what it checks:**
+  - **`FoodCalendar.test.tsx`:**
+    - A record, and the day, are confirmed while the day is being read again. The delete goes out for what the confirmation named, the dialog closes, and the day is read anew and shows what the server then has. With the old question back, both fail.
+    - A record is confirmed after the read of the day failed behind the confirmation. With a confirm that does nothing when the read has failed, only this test fails.
+  - **`ChatCalendar.test.tsx`:** the chat request fails with what the backend answers when a run saved a meal and then failed, HTTP 502 and the text that names the Calendar. The error is shown and the day is read a second time. Without the new call it fails.
+- **Checks:**
+  - **`npm run check`** from `frontend/`: exit 0, with 179 UI tests in 14 files.
+  - **Java and Python:** not run. Nothing of them changed.
+  - **The links of the documents.**
+- **Documents:** the developer guide says that the calendar reads its day after an answer that is an error too, and what a confirmation does through such a read.
+- **Not checked:**
+  - **A browser.** Both faults were read in the code, and the tests drive the real components in jsdom. Neither was tried in Chrome or in the desktop app.
+  - **A real run that saves and then fails.** The test gives the page the backend's answer for it.
+- **Not changed:** the text of #136. Its first criterion can now read: "Confirming a delete while the day is being read again deletes the target that was captured when the confirmation opened (D40)." The issue also still speaks of a small PR of its own.
+
+Step 28 is next, on the maintainer's word.
