@@ -53,6 +53,7 @@ This tracker covers issue #123: running the frontend on iPhone and Android as a 
 | D39 | 2026-12-08 | A late answer after the next sign-in stays possible. When the user signs out and signs in again, and only then an answer arrives to a request that another tab had under way from before the sign-out, the browser holds the old cookie, the server refuses it, and the user signs in once more. That is option A of [Q12](#q10-to-q12-decided-as-d37-to-d39). |
 | D40 | 2026-12-08 | In the food calendar, a delete that is confirmed while the day is being read again deletes what the confirmation names: the one record, or the records of the day. This decides the first acceptance criterion of [#136](https://github.com/phanmi/tyler_agent/issues/136), which left open whether such a confirm deletes or says that it did not. It is option A of [Q13](#q13-decided-as-d40). |
 | D41 | 2026-12-08 | The seven findings of the two reviews of PR D are decided as the agent proposed, in the words "all as proposed, post them and apply the fixes". Two of them leave what happens as it is: a question about a message keeps its request thread until the message's run has ended, and after a cancelled chat the reason for a failed run is not shown, which also reaches the desktop app. One changes a sentence of the [design for signing out](#pr-d-signing-out-on-the-server): after a sign-out that no answer confirmed, the page no longer says that the browser is still signed in. The [execution record](#2026-12-08-pr-d-the-pr-is-opened-and-the-two-reviews-are-decided) has each finding. |
+| D42 | 2026-12-08 | #123 is open again. The merge of PR D closed it, through a sentence in the PR's description, and the maintainer had it reopened in the words "reopen #123 and raise the docs pr for the record". The words give no reason, and they do not say what closes #123. That it stays open at least until the check on an iPhone, which D14 put off, is the agent's reading. The [execution record](#2026-12-08-pr-d-the-merge-and-123-is-opened-again) says how it was closed. |
 
 ### Points in #123 the maintainer has not confirmed
 
@@ -1908,7 +1909,7 @@ The steps of PR D are built. [The PC check](#the-pc-check), `/code-review` and t
 
 The maintainer asked for step 28 to be committed and pushed, for a PR, and for `/code-review` after it. `CLAUDE.md` asks for the review before the PR. The maintainer chose the other order.
 
-- **PR D is [#145](https://github.com/phanmi/tyler_agent/pull/145),** "Run a chat message once and sign out on the server (PR D of #123)". Its description closes the six issues of D34 and says what step 24 saw. It does not close #123: the check on an iPhone is open, and closing #123 is the maintainer's.
+- **PR D is [#145](https://github.com/phanmi/tyler_agent/pull/145),** "Run a chat message once and sign out on the server (PR D of #123)". Its description closes the six issues of D34 and says what step 24 saw. It does not close #123: the check on an iPhone is open, and closing #123 is the maintainer's. The merge closed #123 all the same, as the [entry on the merge](#2026-12-08-pr-d-the-merge-and-123-is-opened-again) says.
 - **The PC check, part 2.** On the PR as it was opened, CI's "Windows packaged smoke" job passed, and so did "Build and test" and "Backend container smoke". That was the first run of PR D's tests on Ubuntu.
 - **Two reviews** read the PR as it was opened: an automated one with two findings, and `/code-review` with six. One of the six is the automated review's second, so there are seven. `/code-review` left two more out because this record has them as decided: D32, and the two older DAOs' own copies of the code that reads SQL.
 - **Each finding was checked against the code** and went to the maintainer with its options. The maintainer decided all seven in the words "all as proposed, post them and apply the fixes" (D41). The agent takes these words for the comments on the PR and for the changes in the working copy, and not for a commit.
@@ -1957,3 +1958,22 @@ The maintainer asked for step 28 to be committed and pushed, for a PR, and for `
   - **How often:** a small Java program moved a folder away and made a new one in its place, 300 times in a run. One of two runs had one pair with the same creation time.
   - **Not acted on.** It is outside the six issues.
 - **Not changed:** the texts of the issues.
+
+### 2026-12-08 PR D: the merge, and #123 is opened again
+
+The maintainer asked for the fixes to be committed and pushed, and merged PR D. The merge closed #123, which this record and the PR's description say it does not. The maintainer then asked for #123 to be reopened, and for this entry in a PR of its own.
+
+- **The fixes went up as two commits:** `4244c18` has the code, the tests and the two guides, and `6af1cda` has the entry before this one.
+- **On the PR after the push:** a reply in the thread of each of findings 1, 2, 3, 4 and 7, and a comment for finding 6, say what was done. The description names the findings that `4244c18` changes. The maintainer's words were "commit and push". The agent had named the replies and the description as what follows the push, and posted them on those words.
+- **The automated review read the last commit,** `6af1cda`, and [found nothing new](https://github.com/phanmi/tyler_agent/pull/145#pullrequestreview-6247406012). It has finding 1 as accepted and not removed: a question still holds its request thread. It has finding 2 as fixed, and it read the changes for findings 3, 6 and 7. It ran no tests of its own.
+- **CI on the last commit:** the three jobs passed. "Windows packaged smoke" was still running when the PR was merged, and passed two minutes after the merge.
+- **The merge:** the maintainer merged PR D on 2026-12-08, as `ab4a75b`. It closed #130, #132, #133, #134, #136 and #137, as D34 asks. CI ran on `main` for the merge, and its three jobs passed.
+- **The PC check on the last commit:**
+  - **Part 1:** the maintainer has not said whether the desktop app was started from the branch.
+  - **Part 2:** "Windows packaged smoke" passed, after the merge, and again on `main`.
+  - **Part 3:** `npm run check` passed on the code of `4244c18`, as the entry before this one says. The commit after it changes this document only.
+- **How #123 was closed:** the PR's description said "It does not close #123". GitHub takes the word "close" before an issue's number as the order to close that issue, whatever stands around the two. So it counted #123 among the issues that the PR closes, and closed it five seconds after the merge. The sentence was the agent's.
+- **#123 is open again (D42).** The agent reopened it on the maintainer's word, with no comment on the issue.
+- **Corrected here:** the entry before this one says of the PR that it does not close #123. It now points to this entry.
+- **Not changed:** the description of the merged PR, which still has the sentence, and the text of #123.
+- **Left of this work:** the code and the documents of steps 1 to 28 are on `main`. What is left is under [What only the maintainer can do](#what-only-the-maintainer-can-do) and [Not known yet](#not-known-yet): switching the server on, what only a real host and the Galaxy against it can show, and the check on an iPhone.
