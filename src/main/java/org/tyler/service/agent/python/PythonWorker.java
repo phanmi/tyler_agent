@@ -60,9 +60,9 @@ public final class PythonWorker implements AutoCloseable {
         try {
             current.ready.get(settings.startupTimeout().toMillis(), TimeUnit.MILLISECONDS);
         } catch (InterruptedException e) {
-            breakConnection(current, "REQUEST_CANCELLED");
+            breakConnection(current, ProtocolException.REQUEST_CANCELLED);
             Thread.currentThread().interrupt();
-            throw new ProtocolException("REQUEST_CANCELLED");
+            throw new ProtocolException(ProtocolException.REQUEST_CANCELLED);
         } catch (TimeoutException e) {
             breakConnection(current, "DEADLINE_EXCEEDED");
             throw new ProtocolException("DEADLINE_EXCEEDED");
@@ -116,9 +116,9 @@ public final class PythonWorker implements AutoCloseable {
         try {
             return run.reply.get();
         } catch (InterruptedException e) {
-            cancel(current, run, "REQUEST_CANCELLED");
+            cancel(current, run, ProtocolException.REQUEST_CANCELLED);
             Thread.currentThread().interrupt();
-            throw new ProtocolException("REQUEST_CANCELLED");
+            throw new ProtocolException(ProtocolException.REQUEST_CANCELLED);
         } catch (ExecutionException e) {
             throw unwrap(e);
         }
@@ -182,7 +182,7 @@ public final class PythonWorker implements AutoCloseable {
         run.reply.completeExceptionally(run.withLocalCause(
                 ProtocolFailures.translate(message, current.codec, writeOutcome)));
         if (run.cancelled) {
-            breakConnection(current, "REQUEST_CANCELLED");
+            breakConnection(current, ProtocolException.REQUEST_CANCELLED);
             return;
         }
         if (pendingOperations > 0) {
@@ -243,7 +243,7 @@ public final class PythonWorker implements AutoCloseable {
             if (closed || current.broken || current.run != run || run.completed || run.cancelled) return;
             run.cancelled = true;
             stopDeadline(run);
-            String reason = code.equals("REQUEST_CANCELLED") ? "user_cancelled" : "deadline_exceeded";
+            String reason = code.equals(ProtocolException.REQUEST_CANCELLED) ? "user_cancelled" : "deadline_exceeded";
             try {
                 sendAccepted(current, "cancel", run.id, WorkerMessages.reason(reason));
             } catch (ProtocolException e) {
@@ -307,9 +307,9 @@ public final class PythonWorker implements AutoCloseable {
             if (current != null && !current.broken) {
                 try { sendAccepted(current, "shutdown", null, WorkerMessages.reason("application_exit")); }
                 catch (ProtocolException ignored) { /* Already closing; termination below remains authoritative. */ }
-                current.ready.completeExceptionally(new ProtocolException("REQUEST_CANCELLED"));
+                current.ready.completeExceptionally(new ProtocolException(ProtocolException.REQUEST_CANCELLED));
                 if (current.run != null) current.run.reply.completeExceptionally(
-                        current.run.withLocalCause(new ProtocolException("REQUEST_CANCELLED")));
+                        current.run.withLocalCause(new ProtocolException(ProtocolException.REQUEST_CANCELLED)));
             }
         }
         if (current != null) {

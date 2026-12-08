@@ -19,7 +19,10 @@ export default function SignOutCard({ onSignOut }: SignOutCardProps) {
     try {
       await onSignOut()
     } catch {
-      // The backend could not be asked, so the browser still holds its cookie. Say so.
+      // No answer confirmed the sign-out, and the card cannot tell why. The request may never
+      // have reached the backend, and the browser is then still signed in. Or the backend
+      // recorded the sign-out and its answer was lost: it then refuses this browser, and the
+      // next request shows the token screen. So the card claims neither.
       setPending(false)
       setFailed(true)
     }
@@ -36,7 +39,7 @@ export default function SignOutCard({ onSignOut }: SignOutCardProps) {
       </button>
       {failed && (
         <p className="session-card__error" role="alert">
-          Could not sign out, so this browser is still signed in. Check the connection and try again.
+          Could not confirm the sign-out, so this browser may still be signed in. Check the connection and try again.
         </p>
       )}
     </section>

@@ -8,6 +8,8 @@ vi.mock('react-calendar', () => ({ default: () => null }))
 
 const TOKEN = '0123456789abcdef'.repeat(4)
 const ANOTHER_TOKEN = 'f'.repeat(64)
+// What Settings says after a sign-out that no answer confirmed.
+const SIGN_OUT_NOT_CONFIRMED = /Could not confirm the sign-out, so this browser may still be signed in/
 
 const provider = (id: string, name: string, model: string) => ({
   id,
@@ -290,7 +292,7 @@ describe('a page that a web server serves', () => {
     expect(backend.accepts).toBe(false)
   })
 
-  it('stays signed in and says so when signing out cannot reach the server', async () => {
+  it('says that the sign-out is not confirmed when it cannot reach the server, and keeps the app open', async () => {
     const backend = open('served', true)
     const signOut = await openSettings()
     backend.takeOver = (call) =>
@@ -298,10 +300,32 @@ describe('a page that a web server serves', () => {
 
     fireEvent.click(signOut)
 
-    expect(await screen.findByText(/still signed in/)).toBeTruthy()
+    expect(await screen.findByText(SIGN_OUT_NOT_CONFIRMED)).toBeTruthy()
     expect(appShown()).toBe(true)
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Sign out' }).disabled).toBe(false)
     expect(backend.accepts).toBe(true)
+  })
+
+  // The backend records a sign-out before it answers. An answer that is lost on its way leaves a
+  // browser that the server has signed out, while the page saw its request fail.
+  it('claims no sign-in after a sign-out whose answer was lost, and the next press shows the token screen', async () => {
+    const backend = open('served', true)
+    const signOut = await openSettings()
+    backend.takeOver = (call) => {
+      if (call.method !== 'DELETE' || !backend.accepts) return undefined
+      backend.accepts = false
+      return Promise.reject(new TypeError('Failed to fetch'))
+    }
+
+    fireEvent.click(signOut)
+
+    expect(await screen.findByText(SIGN_OUT_NOT_CONFIRMED)).toBeTruthy()
+    expect(appShown()).toBe(true)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+
+    expect(await screen.findByLabelText('Access token')).toBeTruthy()
+    expect(appShown()).toBe(false)
   })
 
   // Signing out cancels a chat that is under way, and the backend finishes its run all the same.
@@ -327,7 +351,7 @@ describe('a page that a web server serves', () => {
 
     fireEvent.click(await openSettings())
 
-    expect(await screen.findByText(/still signed in/)).toBeTruthy()
+    expect(await screen.findByText(SIGN_OUT_NOT_CONFIRMED)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /Chat/ }))
     expect(await screen.findByText('Recorded two eggs.')).toBeTruthy()
     expect(screen.queryByText(/^Error:/)).toBeNull()

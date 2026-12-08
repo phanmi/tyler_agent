@@ -167,13 +167,22 @@ public final class ChatMessageRuns implements IChatMessageRuns {
             return ended.getCount() == 0;
         }
 
-        /** Bounded by the first request: by its wait in the conversation lane and its run's time limit. */
+        /**
+         * Waits on the caller's thread. For a repeat and for a question about the message that is a
+         * request thread, and a client that gives its request up does not end the wait. The page
+         * gives its question up and asks anew each time it is shown again, so one request thread
+         * can wait for each such return.
+         *
+         * <p>The wait is bounded by the first request: by its wait in the conversation lane and its
+         * run's time limit, {@code queueTimeout} and {@code runTimeout} of
+         * {@link PythonAgentSettings}.
+         */
         void awaitEnd() {
             try {
                 ended.await();
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                throw new ProtocolException("REQUEST_CANCELLED");
+                throw new ProtocolException(ProtocolException.REQUEST_CANCELLED);
             }
         }
 

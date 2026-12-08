@@ -240,6 +240,49 @@ it('does not use a conversation that arrives for a question the page has asked a
   expect(composer().value).toBe('two eggs')
 })
 
+// The browser's next task: by then the page's own code for an answer has run to its end.
+const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+
+// The answer about the message and the user's return can come in the same instant, before the
+// screen is drawn anew. A page that a phone wakes up gets both together. React draws nothing
+// before the outer `act` ends, so the two tests below hold the page in that instant.
+it('shows the reply once when the user comes back in the instant after the answer about the message', async () => {
+  const first = deferred<api.MessageOutcome>()
+  vi.mocked(api.loadMessageOutcome).mockReturnValueOnce(first.promise).mockResolvedValue(ANSWERED)
+  await openAppAndSend('two eggs')
+
+  await act(async () => {
+    first.resolve(ANSWERED)
+    await nextTask()
+    await pageBecomes('visible')
+  })
+
+  // The message is settled, so the return starts no second question.
+  expect(api.loadMessageOutcome).toHaveBeenCalledTimes(1)
+  expect(screen.getAllByText('Recorded two eggs.')).toHaveLength(1)
+  expect(composer().disabled).toBe(false)
+})
+
+it('gives a waiting question up at the moment the user comes back, so an answer that lands next is not used', async () => {
+  const first = deferred<api.MessageOutcome>()
+  vi.mocked(api.loadMessageOutcome).mockReturnValueOnce(first.promise).mockResolvedValue(ANSWERED)
+  await openAppAndSend('two eggs')
+  const firstQuestion = vi.mocked(api.loadMessageOutcome).mock.calls[0][1]
+
+  await act(async () => {
+    await pageBecomes('visible')
+    // Given up at the return itself, and not when React next cleans up.
+    expect(firstQuestion.aborted).toBe(true)
+    first.resolve(ANSWERED)
+    await nextTask()
+  })
+
+  // The reply on the screen is the one that the question asked anew got.
+  expect(api.loadMessageOutcome).toHaveBeenCalledTimes(2)
+  expect(screen.getAllByText('Recorded two eggs.')).toHaveLength(1)
+  expect(composer().disabled).toBe(false)
+})
+
 it('asks only when the user is back on the page, and keeps the composer closed meanwhile', async () => {
   vi.mocked(api.loadMessageOutcome).mockResolvedValue(ANSWERED)
   await pageBecomes('hidden')
@@ -343,6 +386,35 @@ it('keeps the composer closed when the question gets no answer, and asks again w
   expect(screen.queryByRole('alert')).toBeNull()
   expect(screen.getByText('Recorded two eggs.')).toBeTruthy()
   expect(composer().disabled).toBe(false)
+})
+
+// The run of a cut-off message can still be going on the server. What the server then says about
+// the message is added below the conversation, and would stand alone on a screen that was cleared.
+it('keeps "Clear conversation" closed until a cut-off message is settled', async () => {
+  const clearButton = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Clear conversation' })
+  const first = deferred<api.MessageOutcome>()
+  vi.mocked(api.loadMessageOutcome).mockReturnValueOnce(first.promise).mockResolvedValue(ANSWERED)
+
+  await openAppAndSend('two eggs')
+
+  // While the page asks.
+  expect(screen.getByText(CHECKING)).toBeTruthy()
+  expect(clearButton().disabled).toBe(true)
+
+  await act(async () => {
+    first.reject(new Error('no answer'))
+  })
+
+  // While the page could not find out.
+  expect(screen.getByRole('alert').textContent).toContain(COULD_NOT_FIND_OUT)
+  expect(clearButton().disabled).toBe(true)
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  })
+
+  expect(screen.getByText('Recorded two eggs.')).toBeTruthy()
+  expect(clearButton().disabled).toBe(false)
 })
 
 it('asks again by itself when the browser reports the network back', async () => {

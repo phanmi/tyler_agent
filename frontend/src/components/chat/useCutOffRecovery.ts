@@ -30,9 +30,14 @@ export interface CutOffRecovery {
  * request waits on the server for as long as a run takes, and a phone that put the page to
  * sleep meanwhile can leave it waiting for ever. A new reload takes its place.
  *
- * `reload` gets a signal that is aborted once its outcome is no longer used: when another
- * reload took its place, or on unmount. It cancels its request with the signal, and changes
- * nothing on the screen after that.
+ * A reload's success and the page being shown again can come in the same instant, before the
+ * screen is drawn anew. The first of the two stands. After a success, the return starts no
+ * second reload, which would show the same outcome twice. After the return, the reload is
+ * abandoned at that moment, so an answer that lands next is not used.
+ *
+ * `reload` gets a signal that is aborted once its outcome is no longer used: when the page is
+ * shown again while it runs, when `recover` is called, or on unmount. It cancels its request
+ * with the signal, and changes nothing on the screen after that.
  */
 export function useCutOffRecovery(reload: (abandoned: AbortSignal) => Promise<void>): CutOffRecovery {
   const [phase, setPhase] = useState<RecoveryPhase>('idle')
@@ -54,25 +59,36 @@ export function useCutOffRecovery(reload: (abandoned: AbortSignal) => Promise<vo
 
   useEffect(() => {
     if (phase !== 'loading') return
+    // This reload is over once it has succeeded or was abandoned, whichever came first. React
+    // runs this effect's cleanup only after it has drawn the next phase, so the reload's own
+    // callbacks and the listener below go by this flag and not by the cleanup.
+    let over = false
+    const abandoned = new AbortController()
     // Unmounting, a call of `recover`, or the page being shown again while this reload runs
     // leaves its outcome unused, and tells the reload so.
-    let current = true
-    const abandoned = new AbortController()
+    const abandon = () => {
+      over = true
+      abandoned.abort()
+    }
     latestReload.current(abandoned.signal).then(
       () => {
-        if (current) setPhase('idle')
+        if (over) return
+        over = true
+        setPhase('idle')
       },
       () => {
-        if (current) setPhase('failed')
+        // A failed reload is not over: the page being shown again still starts it anew.
+        if (!over) setPhase('failed')
       },
     )
     const startAnewWhenShownAgain = () => {
-      if (document.visibilityState === 'visible') setPhase('due')
+      if (over || document.visibilityState !== 'visible') return
+      abandon()
+      setPhase('due')
     }
     document.addEventListener('visibilitychange', startAnewWhenShownAgain)
     return () => {
-      current = false
-      abandoned.abort()
+      abandon()
       document.removeEventListener('visibilitychange', startAnewWhenShownAgain)
     }
   }, [phase])

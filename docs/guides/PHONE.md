@@ -114,13 +114,13 @@ A phone loses its connection when it goes to sleep or changes networks. The serv
 
 | Tyler shows | What it means, and what to do |
 |---|---|
-| `Checking with the server what became of your message...` | Wait. The server answers when it has finished with the message, so this can take as long as an answer does. The message field stays closed meanwhile. |
+| `Checking with the server what became of your message...` | Wait. The server answers when it has finished with the message, so this can take as long as an answer does. The message field and **Clear conversation** stay closed meanwhile. |
 | Tyler's answer, and nothing about your message | The server answered your message. There is nothing to do. |
 | `Tyler could not finish your message, and some of it may already be saved. Check the Calendar before sending it again.` | The server worked on your message and failed, and it may have saved something first. Your message is still in the conversation, and not in the message field. Read on below this table before you write it again. |
 | `Tyler could not finish your message, and nothing of it was saved. It is back in the message field.` | Send it again when you like. |
 | `Your message did not reach the server. It is back in the message field.` | Send it again when you like. |
 | `The server cannot tell what became of your message. Check the conversation and the Calendar before sending it again. It is back in the message field.` | The server has no record of the message. That happens when it was restarted after you sent the message, and it may have worked on the message before. Tyler has loaded the conversation and the day's food records again. Read on below this table before you send the message. |
-| `Tyler could not find out what became of your message.` | The server could not be asked. Tap **Try again**. Tyler also asks when you come back to it, and when the phone has its connection back. The message field stays closed until the server has answered. |
+| `Tyler could not find out what became of your message.` | The server could not be asked. Tap **Try again**. Tyler also asks when you come back to it, and when the phone has its connection back. The message field and **Clear conversation** stay closed until the server has answered. |
 
 Tyler does the same when you come back to it while an answer is still on its way: it asks the server about the message in place of waiting for the answer.
 
@@ -150,7 +150,7 @@ Closing Tyler and opening it again shows the conversation as the server has save
 Tyler shows the token screen again. Two things to know:
 
 - **Signing out covers one place.** Other phones stay signed in. If one phone asked for the token both in the browser and on the home screen, sign out in both.
-- **Signing out needs the server.** Without a connection Tyler says `Could not sign out, so this browser is still signed in. Check the connection and try again.`
+- **Signing out needs the server.** Without an answer from it Tyler says `Could not confirm the sign-out, so this browser may still be signed in. Check the connection and try again.` Tap **Sign out** again when the connection is back. If the server did get the first try, Tyler shows the token screen at once.
 
 ## When the token is replaced on the server
 

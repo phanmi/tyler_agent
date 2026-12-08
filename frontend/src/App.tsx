@@ -92,6 +92,9 @@ export default function App({ onSignOut }: AppProps) {
     [latestMessage, readRecordsAgain],
   )
   const { phase: recoveryPhase, recover: recoverFromCutOff } = useCutOffRecovery(settleCutOffMessage)
+  // A cut-off message is settled once the recovery is idle again. Until then its run can still
+  // be going on the server, and the composer and "Clear conversation" are closed.
+  const cutOffUnsettled = recoveryPhase !== 'idle'
 
   // Anchor at the end of the message list for automatic scrolling.
   const bottomRef = useRef<HTMLDivElement>(null)
@@ -224,12 +227,15 @@ export default function App({ onSignOut }: AppProps) {
                     >
                       📅 Calendar
                     </button>
+                    {/* Closed until a cut-off chat is settled: what the server then says about the
+                        message is added below the conversation, and would stand alone on a
+                        screen that was cleared meanwhile. */}
                     {messages.length > 0 && (
                       <button
                         type="button"
                         className="btn-clear"
                         onClick={() => void handleClear()}
-                        disabled={isLoading}
+                        disabled={isLoading || cutOffUnsettled}
                       >
                         Clear conversation
                       </button>
@@ -270,7 +276,7 @@ export default function App({ onSignOut }: AppProps) {
                   initialText={returnedDraft.text}
                   onInitialTextTaken={forgetReturnedText}
                   onSend={(text) => void handleSend(text)}
-                  disabled={isLoading || isHistoryLoading || recoveryPhase !== 'idle'}
+                  disabled={isLoading || isHistoryLoading || cutOffUnsettled}
                   thinking={isLoading || isHistoryLoading}
                 />
                 <p className="hint">Shift + Enter for a new line. Ctrl + Enter to send.</p>
