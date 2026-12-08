@@ -48,9 +48,10 @@ export default function App({ onSignOut }: AppProps) {
   const [calendarOpen, setCalendarOpen] = useState(() => !isPhoneLayout())
 
   // recordsReloads: counts the times a run may have changed the day's food records: after an
-  // answer, and after a cut-off chat whose run may have saved something. The food calendar
-  // reads the day again when it goes up.
+  // answer, after an answer that is an error, and after a cut-off chat whose run may have saved
+  // something. The food calendar reads the day again when it goes up.
   const [recordsReloads, setRecordsReloads] = useState(0)
+  const readRecordsAgain = useCallback(() => setRecordsReloads((count) => count + 1), [])
 
   // The message that was sent last, with its ID. Its request is cancelled when the user comes
   // back to the page while it still waits, and the chat then counts as cut off.
@@ -86,9 +87,9 @@ export default function App({ onSignOut }: AppProps) {
       if (abandoned.aborted) return
       setMessages((onScreen) => [...(saved ?? onScreen), settlement.shown])
       if (settlement.givenBack) setReturnedDraft((draft) => ({ text: message.text, returns: draft.returns + 1 }))
-      if (settlement.recordsRead) setRecordsReloads((count) => count + 1)
+      if (settlement.recordsRead) readRecordsAgain()
     },
-    [latestMessage],
+    [latestMessage, readRecordsAgain],
   )
   const { phase: recoveryPhase, recover: recoverFromCutOff } = useCutOffRecovery(settleCutOffMessage)
 
@@ -156,7 +157,7 @@ export default function App({ onSignOut }: AppProps) {
         const reply = await sendUnderWay(text)
         setMessages((prev) => [...prev, reply])
         // The run behind the answer may have recorded a meal.
-        setRecordsReloads((count) => count + 1)
+        readRecordsAgain()
       } catch (err) {
         // Whether the server got the message is unknown, so no error is shown that would invite
         // the user to send it again. The server is asked what became of the message instead.
@@ -172,11 +173,14 @@ export default function App({ onSignOut }: AppProps) {
             content: `Error: ${err instanceof Error ? err.message : 'Unknown error'}`,
           },
         ])
+        // A run can record a meal and fail afterwards. The calendar beside the chat would then
+        // show the day without the meal, while the error says to check the Calendar.
+        readRecordsAgain()
       } finally {
         setIsLoading(false)
       }
     },
-    [missingKeyProvider, recoverFromCutOff, sendUnderWay],
+    [missingKeyProvider, readRecordsAgain, recoverFromCutOff, sendUnderWay],
   )
 
   // Clear saved and displayed history; show an assistant error message on failure.

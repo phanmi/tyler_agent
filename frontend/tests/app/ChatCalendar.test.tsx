@@ -82,6 +82,23 @@ it('reads the day’s records again after an answer, whose run may have recorded
   expect(api.loadFoodByDate).toHaveBeenCalledTimes(2)
 })
 
+it('reads the day’s records again after an answer that is an error, whose run may have recorded a meal first', async () => {
+  // What the backend answers when a run saved a meal and then failed, as `sendMessage` passes it on.
+  const failedAfterSaving = new api.ApiError(
+    'The model could not complete a required check. Some foods from this message may already be saved. ' +
+      'Check the Calendar before sending it again',
+    502,
+  )
+  vi.mocked(api.sendMessage).mockRejectedValue(failedAfterSaving)
+  await openApp()
+  expect(api.loadFoodByDate).toHaveBeenCalledTimes(1)
+
+  await send('two eggs')
+
+  expect(screen.getByText(`Error: ${failedAfterSaving.message}`)).toBeTruthy()
+  expect(api.loadFoodByDate).toHaveBeenCalledTimes(2)
+})
+
 // The phone layout hides the chat behind the calendar, and a hidden list cannot scroll.
 it('goes to the end of the chat on the way back from the calendar in the phone layout', async () => {
   givePage('phone')
