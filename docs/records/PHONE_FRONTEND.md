@@ -1864,3 +1864,41 @@ It is [#136](https://github.com/phanmi/tyler_agent/issues/136). The change is in
 - **Not changed:** the text of #136. Its first criterion can now read: "Confirming a delete while the day is being read again deletes the target that was captured when the confirmation opened (D40)." The issue also still speaks of a small PR of its own.
 
 Step 28 is next, on the maintainer's word.
+
+### 2026-12-08 PR D: step 28, the development launcher ends when it is stopped while Vite starts
+
+The maintainer started the step with the words "commit and push step 27, then start step 28". Step 27 was committed and pushed first, as two commits.
+
+It is [#137](https://github.com/phanmi/tyler_agent/issues/137). The change is in `frontend/scripts/dev.cjs`.
+
+- **Seen first, on the code as it was:** the fault is real. The issue had it from the code only.
+  - **How:** the real launcher was started with the real backend and the real Vite. A script ended the backend's process at the moment the launcher said that the backend was ready, which is the moment before it starts Vite. The launcher stops itself then, through the same `stop` that Ctrl+C calls.
+  - **What happened:** the launcher said that the backend had exited, and 65 ms later Vite said that it listened. 15 seconds later the launcher still ran, and Vite still accepted connections on its port.
+- **Read in Vite 5.4.21:** its `close` stops an HTTP server only when that server has begun to listen. A close that comes during the start leaves the server to start afterwards. So closing during the start, and closing once more after it, were not chosen.
+- **What was built:** `stop` waits until the front server's start has ended, whichever way, and closes the front server then. The launcher keeps the start's promise for that. A front server is no longer closed while its start is under way, and the comment on what a front server is says so.
+- **The other two modes,** which the issue had not looked at:
+  - **`npm run preview`** goes through the same `main` and the same Vite front server, and had the fault for the same reason. It was run after the change only.
+  - **`npm run phone`** has no such moment. The start of its front server is not async: it returns with a Caddy process that `close` can end. This was read in the code and not run.
+- **Tests, each shown to fail without what it checks.** They are in `dev-launcher.test.cjs`, and they run the real `dev.cjs`.
+  - **Ctrl+C, and the end of the backend, while the front server starts.** The launcher ends with exit code 0, or 1, and at that moment the front server's listener is closed and the backend is killed. Without the wait both fail. They fail too with a launcher that does not wait and closes once more after the start.
+  - **A front server that fails to start.** It is closed, and the launcher says why and ends with 1. No test had this. It fails with a stop that passes the start's failure on.
+  - **What stands in for Vite:** a front server with a real listener, whose start the test holds. Its close stops only a server that listens, as Vite's does. The launcher gets it where it gets its front server for a phone, from a module, and treats every front server alike.
+  - **Why not Vite itself:** the tests run the launcher in a context of its own, and Node gives such a context a module for `import('vite')` only with its `--experimental-vm-modules` flag. This was tried.
+  - **The test support** can now give the launcher a started backend and modules of the test's own, and keeps a getter and a setter of the `process` that the launcher sees. The launcher's other tests use it as before.
+- **The real launcher after the change,** with the same script:
+  - **Stopped while Vite starts,** twice: Vite said that it listened, and about 50 ms later the launcher ended with exit code 1. Nothing accepted a connection on Vite's port.
+  - **Stopped after Vite had started:** the launcher ended with exit code 1, and nothing listened. That is the stop as it was before.
+  - **`npm run preview`, stopped while Vite starts:** the same as in the first.
+  - **Also seen:** Vite still prints its address before the launcher closes it, because the launcher waits for the start to end.
+- **Checks:**
+  - **`npm run check`** from `frontend/`: exit 0, with 179 UI tests, 55 start-up tests and 3 version tests.
+  - **Java and Python:** not run. Nothing of them changed.
+  - **The links of the documents.**
+- **Documents:** the developer guide says what stops the launcher, and that a stop during the front server's start waits for it.
+- **Not checked:**
+  - **Ctrl+C in a terminal.** On Windows, Node cannot send it to another process. The test calls the handler that the launcher sets for it, and the real runs stopped the launcher through the end of the backend.
+  - **`npm run phone`,** and any system other than Windows 11.
+  - **`npm run preview` on the code as it was.**
+- **Not changed:** the text of #137. Its note on the other two modes is answered above.
+
+The steps of PR D are built. [The PC check](#the-pc-check), `/code-review` and the PR follow on the maintainer's word.
