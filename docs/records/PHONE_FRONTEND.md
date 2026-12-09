@@ -53,7 +53,8 @@ This tracker covers issue #123: running the frontend on iPhone and Android as a 
 | D39 | 2026-12-08 | A late answer after the next sign-in stays possible. When the user signs out and signs in again, and only then an answer arrives to a request that another tab had under way from before the sign-out, the browser holds the old cookie, the server refuses it, and the user signs in once more. That is option A of [Q12](#q10-to-q12-decided-as-d37-to-d39). |
 | D40 | 2026-12-08 | In the food calendar, a delete that is confirmed while the day is being read again deletes what the confirmation names: the one record, or the records of the day. This decides the first acceptance criterion of [#136](https://github.com/phanmi/tyler_agent/issues/136), which left open whether such a confirm deletes or says that it did not. It is option A of [Q13](#q13-decided-as-d40). |
 | D41 | 2026-12-08 | The seven findings of the two reviews of PR D are decided as the agent proposed, in the words "all as proposed, post them and apply the fixes". Two of them leave what happens as it is: a question about a message keeps its request thread until the message's run has ended, and after a cancelled chat the reason for a failed run is not shown, which also reaches the desktop app. One changes a sentence of the [design for signing out](#pr-d-signing-out-on-the-server): after a sign-out that no answer confirmed, the page no longer says that the browser is still signed in. The [execution record](#2026-12-08-pr-d-the-pr-is-opened-and-the-two-reviews-are-decided) has each finding. |
-| D42 | 2026-12-08 | #123 is open again. The merge of PR D closed it, through a sentence in the PR's description, and the maintainer had it reopened in the words "reopen #123 and raise the docs pr for the record". The words give no reason, and they do not say what closes #123. That it stays open at least until the check on an iPhone, which D14 put off, is the agent's reading. The [execution record](#2026-12-08-pr-d-the-merge-and-123-is-opened-again) says how it was closed. |
+| D42 | 2026-12-08 | #123 is open again. The merge of PR D closed it, through a sentence in the PR's description, and the maintainer had it reopened in the words "reopen #123 and raise the docs pr for the record". The [execution record](#2026-12-08-pr-d-the-merge-and-123-is-opened-again) says how it was closed, and D43 says what ends #123. |
+| D43 | 2026-12-08 | #123 stays open until its iPhone criteria are checked. That is answer A1 of [Q14](#q14-decided-as-d43), which the maintainer chose in the words "A1 for finding 5". |
 
 ### Points in #123 the maintainer has not confirmed
 
@@ -69,6 +70,17 @@ This tracker covers issue #123: running the frontend on iPhone and Android as a 
 ### Waiting for a decision
 
 Nothing is waiting.
+
+### Q14, decided as D43
+
+**Q14. What ends #123.** The merge of PR D closed #123, and the maintainer had it reopened without saying what ends it (D42). A review of the record's [entry on the merge](#2026-12-08-pr-d-the-merge-and-123-is-opened-again) found that the plan named no condition and gave the agent's reading in its place. The agent asked on the PR of that entry, and the maintainer chose A1 on 2026-12-08, in the words "all as proposed, A1 for finding 5".
+
+- **Why it was asked:** #123 has criteria that name an iPhone, and no iPhone is at hand. D14 left the iPhone out of step 9, and step 15 still asks for one. So #123 can stay open for a time that nobody has set.
+- **A1. #123 stays open until its iPhone criteria are checked (chosen).**
+  - Which criteria these are was not asked. The agent reads them as the ones in #123 that name an iPhone, or all three browsers: the address opens Tyler in Safari, Tyler can be added to the home screen there, the four screens work down to the smallest supported iPhone, the PR records a check on one real iPhone, and the size of the smallest iPhone is checked.
+  - For the last of these, #123 lets a desktop browser set to that size stand in when no such phone is at hand.
+- **A2. #123 ends when the Galaxy works against the real server.** The iPhone criteria move to an issue of their own.
+- **A3. The maintainer ends #123 by hand,** and the plan names no condition.
 
 ### Q13, decided as D40
 
@@ -205,7 +217,7 @@ Nothing else in `frontend/src` depends on Electron.
 
 ## The split
 
-The work is the four PRs A to D, and one more that has only the documents of step 14: PR B was merged before that step was done. A, B and C come in this order. D was added on 2026-12-02 (D17), and its place in the order is not set.
+The work is the four PRs A to D, and one more that has only the documents of step 14: PR B was merged before that step was done. A, B and C come in this order. D was added on 2026-12-02 (D17) with no place in the order, and it came last.
 
 - **A. Start in a browser and sign in.** It has the backend and frontend changes for signing in, and the Caddy setup for the development machine, so that the phones can be checked from this PR on.
 - **B. Phone layout.** It has the layout, the manifest and icons, and what the app does when a chat is cut off.
@@ -620,12 +632,12 @@ Step 15 was reported as good on 2026-12-03, with no detail. The entries below th
 
 - **Whether adding Tyler to the home screen from the development machine behaves as it will from the server.** The development machine has a private certificate, and Android may treat such a site differently when it is added to the home screen. Only the phones can show it, once step 12 has added the manifest. The answer decides whether step 15 can be done in full before the server is switched on.
 - **How Safari on an iPhone treats the on-screen keyboard.** Chrome on Android makes the page shorter, as the viewport tag asks, from version 108. Samsung Internet is built on the same engine, and whether it does the same is for the check on the Galaxy. Safari does not follow that tag. It moves the page so that the field in use shows, and whether that leaves the chat usable is for the first check on an iPhone. No code was written for Safari without a phone to try it on.
-- **Whether a phone leaves a chat request waiting for ever when it puts the page to sleep.** Step 13 acts when the request fails. A request that never ends would leave the screen at "Thinking...". Step 15 finds out, by locking the phone while Tyler answers. What the page does about such a request is for [#132](https://github.com/phanmi/tyler_agent/issues/132) (D16).
+- **Whether a phone leaves a chat request waiting for ever when it puts the page to sleep.** Step 15 finds out, by locking the phone while Tyler answers. The page no longer waits with such a request: since step 21 it gives the request up when it is shown again, and settles the message as after a cut-off chat. That was [#132](https://github.com/phanmi/tyler_agent/issues/132) (D16).
 - **Whether a phone's browser sends a chat request a second time by itself.** Chrome on the development machine does so through Caddy when its connection to Caddy breaks, as [step 24](#2026-12-07-pr-d-step-24-chrome-through-caddy) saw. It was not tried on a phone, in Samsung Internet or Safari, or over HTTP/3. The backend runs a message once for each ID, whichever browser sends it twice.
 - **What page width the Galaxy reports.** The layout was looked at for 360, 384 and 412 pixels.
 - **When an iPhone is checked, and which one.** D14 leaves the iPhone out of step 9 for now. Step 15 asks for an iPhone again.
 - **Whether signing in works in Safari on an iPhone.** The sign-in of PR A was run in Chromium on the development machine and in the Galaxy's two browsers, which are built on the same engine. It was run in no Safari.
-- **Whether Safari drops the cookie of a request that the page cancelled.** Signing out relies on it. It was tried in Chrome on the development machine only.
+- **Whether Safari drops the cookie of a request that the page cancelled.** It was tried in Chrome on the development machine only. Signing out no longer relies on it: since step 26 the server keeps a signed-out browser out. The cancelling still keeps a late answer to the page's own requests from putting the old cookie in the place of a new sign-in's (D38).
 - **Whether an iPhone accepts Caddy's certificate for an IP address.** Apple's requirements speak only of a name in the certificate. The Galaxy accepted it in step 9. If the iPhone does not, the phones need a name for the machine that they can turn into its address. The first check on an iPhone finds out.
 - **What the Galaxy calls the settings for a root certificate.** No page of Samsung's was found for it, so the [phone guide](../guides/PHONE_DEVELOPMENT.md) has Google's names. The guide gets the Galaxy's names when the maintainer gives them.
 - **What the browsers call the entries that add Tyler to the home screen.** The [user guide](../guides/PHONE.md) has the makers' names. Google's and Apple's are from their help pages. Samsung's is from a page for developers, because no help page of Samsung's was found for it, and the guide leaves the place of the entry open. Step 15 shows what the Galaxy's two browsers say.
@@ -1963,17 +1975,39 @@ The maintainer asked for step 28 to be committed and pushed, for a PR, and for `
 
 The maintainer asked for the fixes to be committed and pushed, and merged PR D. The merge closed #123, which this record and the PR's description say it does not. The maintainer then asked for #123 to be reopened, and for this entry in a PR of its own.
 
-- **The fixes went up as two commits:** `4244c18` has the code, the tests and the two guides, and `6af1cda` has the entry before this one.
-- **On the PR after the push:** a reply in the thread of each of findings 1, 2, 3, 4 and 7, and a comment for finding 6, say what was done. The description names the findings that `4244c18` changes. The maintainer's words were "commit and push". The agent had named the replies and the description as what follows the push, and posted them on those words.
-- **The automated review read the last commit,** `6af1cda`, and [found nothing new](https://github.com/phanmi/tyler_agent/pull/145#pullrequestreview-6247406012). It has finding 1 as accepted and not removed: a question still holds its request thread. It has finding 2 as fixed, and it read the changes for findings 3, 6 and 7. It ran no tests of its own.
+- **The fixes went up as two commits:** the first has the code, the tests and the two guides. The second, the PR's last commit, has the entry before this one.
+- **On the PR after the push:** a reply in the thread of each of findings 1, 2, 3, 4 and 7, and a comment for finding 6, say what was done. The description names the findings that the first commit changes. The maintainer's words were "commit and push". The agent had named the replies and the description as what follows the push, and posted them on those words.
+- **The automated review read the PR's last commit** and [found nothing new](https://github.com/phanmi/tyler_agent/pull/145#pullrequestreview-6247406012). It has finding 1 as accepted and not removed: a question still holds its request thread. It has finding 2 as fixed, and it read the changes for findings 3, 6 and 7. It ran no tests of its own.
 - **CI on the last commit:** the three jobs passed. "Windows packaged smoke" was still running when the PR was merged, and passed two minutes after the merge.
-- **The merge:** the maintainer merged PR D on 2026-12-08, as `ab4a75b`. It closed #130, #132, #133, #134, #136 and #137, as D34 asks. CI ran on `main` for the merge, and its three jobs passed.
+- **The merge:** the maintainer merged PR D on 2026-12-08. It closed #130, #132, #133, #134, #136 and #137, as D34 asks. CI ran on `main` for the merge, and its three jobs passed.
 - **The PC check on the last commit:**
   - **Part 1:** the maintainer has not said whether the desktop app was started from the branch.
   - **Part 2:** "Windows packaged smoke" passed, after the merge, and again on `main`.
-  - **Part 3:** `npm run check` passed on the code of `4244c18`, as the entry before this one says. The commit after it changes this document only.
+  - **Part 3:** `npm run check` passed on the code of the first of the two commits, as the entry before this one says. The second changes this document only.
 - **How #123 was closed:** the PR's description said "It does not close #123". GitHub takes the word "close" before an issue's number as the order to close that issue, whatever stands around the two. So it counted #123 among the issues that the PR closes, and closed it five seconds after the merge. The sentence was the agent's.
 - **#123 is open again (D42).** The agent reopened it on the maintainer's word, with no comment on the issue.
 - **Corrected here:** the entry before this one says of the PR that it does not close #123. It now points to this entry.
 - **Not changed:** the description of the merged PR, which still has the sentence, and the text of #123.
-- **Left of this work:** the code and the documents of steps 1 to 28 are on `main`. What is left is under [What only the maintainer can do](#what-only-the-maintainer-can-do) and [Not known yet](#not-known-yet): switching the server on, what only a real host and the Galaxy against it can show, and the check on an iPhone.
+- **Still open in #123:** the check on an iPhone, and the size of the smallest supported iPhone, as the [entry of step 15](#2026-12-03-step-15-the-check-on-the-galaxy) has them. #123 stays open until its iPhone criteria are checked (D43). Part 1 of the PC check for PR D is not reported, as this entry says above.
+- **After this work:** the code and the documents of steps 1 to 28 are on `main`. Switching the server on comes next, and it is not part of #123. [Not known yet](#not-known-yet) has what only a real host, and the Galaxy against it, can show.
+
+### 2026-12-08 The entry on the merge: its PR, and the six findings
+
+The entry above came in a PR of its own, [#146](https://github.com/phanmi/tyler_agent/pull/146). `/code-review` read it before the PR was opened, and the automated review read the PR.
+
+- **`/code-review` checked the entry's facts** against git and GitHub, and found them to hold. It made six findings on the wording. Each went on the PR as a comment with its options, and none was applied before the decision.
+- **The automated review** made the same findings and no other. It has the third and the fourth as one.
+- **CI** passed on the PR as it was opened, with "Windows packaged smoke" among its three jobs. That is part 2 of the PC check. Parts 1 and 3 were not made: the PR changes this document only.
+- **The maintainer decided** all six in the words "all as proposed, A1 for finding 5".
+
+| | Finding | Decision | What was done |
+|---|---|---|---|
+| 1 | Three lines of the plan were out of date since PR D, and the entry on the merge sends the reader to them: PR D's place in the order, what the page does about a chat request that waits for ever, and what signing out relies on in Safari. `/code-review` named two, and the third was found while they were checked. | A | "The split" says that D came last. In "Not known yet", the entry on a waiting request says what the page does since step 21, and the entry on Safari's cookie says what the cancelling is still for (D38). |
+| 2 | The entry named commits by their SHA. `CLAUDE.md` keeps a SHA to the migration's execution record, and this document had none. | A | The commits are named in words. |
+| 3 | "Left of this work" left out the size of the smallest supported iPhone, and part 1 of the PC check for PR D. | A | Both are named. |
+| 4 | "Left of this work" named switching the server on, which is not part of this work. | A | The bullet is two: what is still open in #123, and what comes after this work. |
+| 5 | D42 said that nothing states what ends #123, and gave the agent's reading. "Waiting for a decision" said that nothing waits. | A, with answer A1 | [Q14](#q14-decided-as-d43) has the question and its three answers, and D43 has the one that was chosen. D42 lost the reading. |
+| 6 | D42 said that D14 put off the check on an iPhone. D14 is about step 9 only. | A | The sentence left D42 with finding 5. Q14 says what D14 left out, and that step 15 still asks for an iPhone. |
+
+- **Checks:** the links of the documents. No code changed, so the checks of `CLAUDE.md` for code were not run.
+- **Not changed:** the text of #123, and its boxes.
