@@ -55,6 +55,7 @@ This tracker covers issue #123: running the frontend on iPhone and Android as a 
 | D41 | 2026-12-08 | The seven findings of the two reviews of PR D are decided as the agent proposed, in the words "all as proposed, post them and apply the fixes". Two of them leave what happens as it is: a question about a message keeps its request thread until the message's run has ended, and after a cancelled chat the reason for a failed run is not shown, which also reaches the desktop app. One changes a sentence of the [design for signing out](#pr-d-signing-out-on-the-server): after a sign-out that no answer confirmed, the page no longer says that the browser is still signed in. The [execution record](#2026-12-08-pr-d-the-pr-is-opened-and-the-two-reviews-are-decided) has each finding. |
 | D42 | 2026-12-08 | #123 is open again. The merge of PR D closed it, through a sentence in the PR's description, and the maintainer had it reopened in the words "reopen #123 and raise the docs pr for the record". The [execution record](#2026-12-08-pr-d-the-merge-and-123-is-opened-again) says how it was closed, and D43 says what ends #123. |
 | D43 | 2026-12-08 | #123 stays open until its iPhone criteria are checked. That is answer A1 of [Q14](#q14-decided-as-d43), which the maintainer chose in the words "A1 for finding 5". |
+| D44 | 2026-12-08 | The iPhone criteria of D43 count as checked when the check of steps 9 and 15, as it was made on the Galaxy, is made on one real iPhone of the supported range in Safari, and the size of the smallest supported iPhone is checked. The maintainer chose the check over a list of criteria, as option A of a review finding on [Q14](#q14-decided-as-d43). The [execution record](#2026-12-08-the-entry-on-the-merge-its-pr-and-the-reviews) has the finding. |
 
 ### Points in #123 the maintainer has not confirmed
 
@@ -77,8 +78,8 @@ Nothing is waiting.
 
 - **Why it was asked:** #123 has criteria that name an iPhone, and no iPhone is at hand. D14 left the iPhone out of step 9, and step 15 still asks for one. So #123 can stay open for a time that nobody has set.
 - **A1. #123 stays open until its iPhone criteria are checked (chosen).**
-  - Which criteria these are was not asked. The agent reads them as the ones in #123 that name an iPhone, or all three browsers: the address opens Tyler in Safari, Tyler can be added to the home screen there, the four screens work down to the smallest supported iPhone, the PR records a check on one real iPhone, and the size of the smallest iPhone is checked.
-  - For the last of these, #123 lets a desktop browser set to that size stand in when no such phone is at hand.
+  - **What counts as checked (D44):** the check of [step 9](#2026-11-29-step-9-the-check-on-the-galaxy) and [step 15](#2026-12-03-step-15-the-check-on-the-galaxy), as it was made on the Galaxy, is made on one real iPhone of the supported range in Safari, and the size of the smallest supported iPhone is checked. For the size, #123 lets a desktop browser set to it stand in when no such phone is at hand.
+  - **Why it is a check and not a list of criteria:** the question did not say which criteria the iPhone criteria are. The agent first read them as the five in #123 that name an iPhone or all three browsers. A review found that this leaves out the criterion on the on-screen keyboard, which names no phone, while [Not known yet](#not-known-yet) has Safari's keyboard as a thing for the first check on an iPhone. Signing in, signing out and a cut-off chat were left out in the same way. The maintainer then chose the check.
 - **A2. #123 ends when the Galaxy works against the real server.** The iPhone criteria move to an issue of their own.
 - **A3. The maintainer ends #123 by hand,** and the plan names no condition.
 
@@ -1988,10 +1989,10 @@ The maintainer asked for the fixes to be committed and pushed, and merged PR D. 
 - **#123 is open again (D42).** The agent reopened it on the maintainer's word, with no comment on the issue.
 - **Corrected here:** the entry before this one says of the PR that it does not close #123. It now points to this entry.
 - **Not changed:** the description of the merged PR, which still has the sentence, and the text of #123.
-- **Still open in #123:** the check on an iPhone, and the size of the smallest supported iPhone, as the [entry of step 15](#2026-12-03-step-15-the-check-on-the-galaxy) has them. #123 stays open until its iPhone criteria are checked (D43). Part 1 of the PC check for PR D is not reported, as this entry says above.
+- **Still open in #123:** the check on an iPhone, and the size of the smallest supported iPhone, as the [entry of step 15](#2026-12-03-step-15-the-check-on-the-galaxy) has them. #123 stays open until its iPhone criteria are checked (D43), and D44 says what counts as checked. Part 1 of the PC check for PR D is not reported, as this entry says above.
 - **After this work:** the code and the documents of steps 1 to 28 are on `main`. Switching the server on comes next, and it is not part of #123. [Not known yet](#not-known-yet) has what only a real host, and the Galaxy against it, can show.
 
-### 2026-12-08 The entry on the merge: its PR, and the six findings
+### 2026-12-08 The entry on the merge: its PR, and the reviews
 
 The entry above came in a PR of its own, [#146](https://github.com/phanmi/tyler_agent/pull/146). `/code-review` read it before the PR was opened, and the automated review read the PR.
 
@@ -2009,5 +2010,10 @@ The entry above came in a PR of its own, [#146](https://github.com/phanmi/tyler_
 | 5 | D42 said that nothing states what ends #123, and gave the agent's reading. "Waiting for a decision" said that nothing waits. | A, with answer A1 | [Q14](#q14-decided-as-d43) has the question and its three answers, and D43 has the one that was chosen. D42 lost the reading. |
 | 6 | D42 said that D14 put off the check on an iPhone. D14 is about step 9 only. | A | The sentence left D42 with finding 5. Q14 says what D14 left out, and that step 15 still asks for an iPhone. |
 
+- **The automated review read the PR again,** with the six changes in it. It has its earlier findings as resolved, and made one new finding. CI passed on that commit too.
+  - **The finding:** Q14 read "its iPhone criteria" as five criteria of #123, and left out the one on the on-screen keyboard.
+  - **Checked against #123:** it holds, and it is wider. The agent had taken the criteria that name an iPhone or all three browsers. The criteria on the keyboard, on signing in and out, and on a cut-off chat name no phone, and an iPhone can fail each of them.
+  - **The options:** A, name the check that has to be made and no list. B, add the keyboard criterion to the list. C, leave the five.
+  - **The maintainer chose A,** in the words "A, commit and push, and reply" (D44). Q14 names the check in the place of the list.
 - **Checks:** the links of the documents. No code changed, so the checks of `CLAUDE.md` for code were not run.
 - **Not changed:** the text of #123, and its boxes.
