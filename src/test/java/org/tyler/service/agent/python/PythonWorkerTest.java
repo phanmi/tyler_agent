@@ -18,6 +18,7 @@ import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
@@ -87,6 +88,19 @@ class PythonWorkerTest {
             worker.close();
             assertThrows(java.util.concurrent.ExecutionException.class, () -> startup.get(3, TimeUnit.SECONDS));
             await(() -> !ProcessHandle.of(worker.pid()).map(ProcessHandle::isAlive).orElse(false));
+        }
+    }
+
+    /**
+     * The pipe's loops need no carrier thread. As virtual threads, the reader and the stderr drain
+     * hold both carriers of a machine with two CPUs, and a run sent after a pause is never written.
+     */
+    @Test
+    void workerStartsAndAnswersWhileEveryCarrierThreadIsBusy() throws Exception {
+        try (var busy = BusyCarriers.occupyAll();
+             var worker = new PythonWorker(settings("complete"), (name, input) -> null)) {
+            assertNotNull(worker.execute(payload()));
+            worker.historySettled(true);
         }
     }
 
@@ -244,5 +258,35 @@ class PythonWorkerTest {
             release.countDown();
             assertTrue(settled.await(5, TimeUnit.SECONDS));
         } finally { release.countDown(); }
+    }
+
+    /** Keeps every carrier thread busy until closed, so that no other virtual thread can run meanwhile. */
+    private static final class BusyCarriers implements AutoCloseable {
+        /** The JVM has one carrier per processor unless this system property sets another count. */
+        private static final String CARRIER_COUNT_PROPERTY = "jdk.virtualThreadScheduler.parallelism";
+        private final AtomicBoolean spinning = new AtomicBoolean(true);
+
+        /** Returns once each carrier runs a spinning virtual thread. */
+        static BusyCarriers occupyAll() throws InterruptedException {
+            var busy = new BusyCarriers();
+            int carriers = Integer.getInteger(CARRIER_COUNT_PROPERTY, Runtime.getRuntime().availableProcessors());
+            AtomicInteger running = new AtomicInteger();
+            for (int i = 0; i < carriers; i++) {
+                Thread.ofVirtual().start(() -> {
+                    running.incrementAndGet();
+                    while (busy.spinning.get()) Thread.onSpinWait();
+                });
+            }
+            try {
+                await(() -> running.get() == carriers);
+            } catch (Throwable e) {
+                busy.close();
+                throw e;
+            }
+            return busy;
+        }
+
+        @Override
+        public void close() { spinning.set(false); }
     }
 }

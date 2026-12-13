@@ -12,7 +12,15 @@ import java.util.Arrays;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.function.Consumer;
 
-/** One reader/writer per pipe; writes and stderr draining cannot block protocol decisions. */
+/**
+ * One reader/writer per pipe; writes and stderr draining cannot block protocol decisions.
+ *
+ * <p>The three loops run on platform threads. The reader and the stderr drain wait in a blocking
+ * read on a pipe for as long as the worker lives, and a virtual thread that waits there keeps its
+ * carrier thread. The JVM has as many carriers as the machine has CPUs, so as virtual threads the
+ * reader and the drain would hold both carriers of a machine with two, and no thread would be
+ * left to write a queued frame.
+ */
 final class WorkerPipe implements AutoCloseable {
     private static final String WORKER_UNAVAILABLE = "WORKER_UNAVAILABLE";
     private static final Logger log = LoggerFactory.getLogger(WorkerPipe.class);
@@ -28,9 +36,14 @@ final class WorkerPipe implements AutoCloseable {
     }
 
     void start(Consumer<JsonNode> receiver) {
-        writer = Thread.ofVirtual().name("agent-pipe-writer").start(this::write);
-        Thread.ofVirtual().name("agent-pipe-reader").start(() -> read(receiver));
-        Thread.ofVirtual().name("agent-stderr-drain").start(this::drainErrors);
+        writer = startLoop("agent-pipe-writer", this::write);
+        startLoop("agent-pipe-reader", () -> read(receiver));
+        startLoop("agent-stderr-drain", this::drainErrors);
+    }
+
+    /** Daemon, so a loop that still waits on its pipe cannot keep the JVM from exiting. */
+    private static Thread startLoop(String name, Runnable loop) {
+        return Thread.ofPlatform().daemon().name(name).start(loop);
     }
 
     void send(JsonNode message) {
