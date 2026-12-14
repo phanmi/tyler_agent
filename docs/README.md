@@ -66,4 +66,4 @@ The plan and the dated record of one large piece of work. A record says what was
 
 ## Roadmap
 
-[The roadmap](ROADMAP.md) lists what Tyler 1.0 needs.
+[The roadmap](ROADMAP.md) lists what Tyler 1.0 needs, and sorts the open issues under four labels.
