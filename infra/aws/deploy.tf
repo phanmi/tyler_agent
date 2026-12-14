@@ -23,11 +23,13 @@ data "aws_iam_policy_document" "deploy_assume" {
       values   = [local.github_oidc_audience]
     }
 
-    # Only a workflow running from this repository's main branch can deploy.
+    # Only a workflow running from the main branch of one repository can deploy. GitHub writes a
+    # repository into the subject with its numeric IDs or without them, and the role accepts the
+    # one form that the variable holds, which is the form this repository's tokens have.
     condition {
       test     = "StringEquals"
       variable = "${local.github_oidc_host}:sub"
-      values   = ["repo:${var.github_repository}:ref:refs/heads/main"]
+      values   = ["${var.github_subject_prefix}:ref:refs/heads/main"]
     }
   }
 }

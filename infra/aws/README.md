@@ -18,11 +18,26 @@ Terraform state is kept in this directory and ignored by Git. It holds no secret
      --name /tyler/access-token --value "$(openssl rand -hex 32)"
    ```
 
-5. Create the infrastructure from this directory, then review the plan before confirming it:
+5. Write the two values that Terraform needs into `terraform.tfvars` in this directory. Terraform reads that file at every command, so no later command needs a `-var`, and Git ignores it.
+
+   ```hcl
+   domain_name           = "example.com"
+   github_subject_prefix = "repo:OWNER@123456/NAME@456789"
+   ```
+
+   `github_subject_prefix` names the one repository whose main branch can deploy, and has no default. This command prints your repository's value:
+
+   ```shell
+   gh api repos/OWNER/NAME/actions/oidc/customization/sub --jq .sub_claim_prefix
+   ```
+
+   GitHub writes a repository into its tokens in one of [two forms](https://docs.github.com/en/actions/reference/security/oidc): with the numeric IDs of the owner and of the repository, as `repo:OWNER@123456/NAME@456789`, or without them, as `repo:OWNER/NAME`. The command prints the form that the repository's tokens have, and the role accepts only that one. The value changes when the repository is renamed or transferred, and when an older repository moves to the form with IDs. Until the role has the new value, the "Sign in to AWS" step of a deployment fails with `Not authorized to perform sts:AssumeRoleWithWebIdentity`.
+
+   Then create the infrastructure from this directory, and review the plan before confirming it:
 
    ```shell
    terraform init
-   terraform apply -var domain_name=example.com
+   terraform apply
    ```
 
    An AWS account can hold only one GitHub OIDC provider. If yours already has one, run `terraform import aws_iam_openid_connect_provider.github <its ARN>` first, and make sure the plan does not remove an audience something else relies on.
