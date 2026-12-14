@@ -43,6 +43,7 @@ How a build is packaged, released and run.
 | Document | What it covers |
 |---|---|
 | [Cloud deployment](deployment/CLOUD_DEPLOYMENT.md) | Running the backend as a Linux container, serving the page for phones beside it, and deploying both to AWS. |
+| [AWS deployment design](deployment/AWS_DEPLOYMENT_DESIGN.md) | One release to AWS as a person would do it by hand, step by step, and how the Deploy workflow and its scripts are designed, with the reasons. |
 | [Desktop packaging](deployment/DESKTOP_PACKAGING.md) | Packaging the Windows desktop app and accepting the offline bundle. |
 | [Agent rollout](deployment/AGENT_ROLLOUT.md) | Rolling out the Python agent, and recovering when it fails. |
 
