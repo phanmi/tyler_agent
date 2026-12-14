@@ -36,6 +36,10 @@ Terraform state is kept in this directory and ignored by Git. It holds no secret
 
 7. Give the host a few minutes to finish its first boot, then [deploy](../../docs/deployment/CLOUD_DEPLOYMENT.md#deploying-to-aws). Until the first deployment, the host answers every request with 503 and `Tyler is not deployed yet`.
 
+   The first boot formats the data volume only when it holds nothing, and keeps a volume that holds a filesystem as it is. It reads a volume without a filesystem in full before it formats it, so a larger volume makes that first boot longer. It stops, and says why, at a volume that cannot be read or whose filesystem looks damaged.
+
+   A host that refuses connections after those minutes did not finish its first boot: on the host, the end of `/var/log/cloud-init-output.log` names the command that the first boot stopped at.
+
 `terraform output api_url` prints the address. A phone's browser opens it and asks for the access token once, as [Use Tyler on a phone](../../docs/guides/PHONE.md) says. To read the token, run this in CloudShell:
 
 ```shell
@@ -53,7 +57,7 @@ Replacing the host with `terraform apply -replace=aws_instance.host` keeps the d
 
 The first boot sets up how Caddy runs, and Terraform does not apply a change of it to a host that exists. So these reach a host only when it is replaced:
 
-- **A change to `bootstrap.sh.tftpl` or to `deploy/start-proxy-on-host.sh`.**
+- **A change to `bootstrap.sh.tftpl`, to `deploy/format-blank-volume-on-host.sh` or to `deploy/start-proxy-on-host.sh`.**
 - **Another version of Caddy,** which is `caddy_image` in `host.tf`.
 
 A host that was created before Caddy served the page has to be replaced once. A deployment to such a host stops before it changes anything, and says that `/opt/tyler/web` is missing.

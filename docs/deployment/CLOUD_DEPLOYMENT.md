@@ -116,6 +116,13 @@ Workflow logs are public, so they never include the output of the deployed backe
   - **When Caddy serves the new page and the old backend still runs.** The next deployment's image cannot start, and its rollback leaves the page and the image from before.
   - **When the old backend is gone and the new one has not started, and then once more in the recovery.** The second deployment is killed where it starts the old image again: in one run before Docker has started it, and in another right after. There the test keeps that backend from answering until a deployment waits for it. The third deployment's image cannot be pulled. The page and the image from before run all the same, and the backend answers when that deployment ends.
 
-The **Backend container smoke** CI job runs both scripts and the worker bundle tests against the Linux build. Neither script reaches a real host, so the public certificate and the host's first boot are seen only on AWS.
+`deploy/test-format-blank-volume-on-host.sh` runs `deploy/format-blank-volume-on-host.sh`, the part of the host's first boot that decides whether the data volume is formatted. It makes the devices itself, and checks:
+
+- **A device that holds nothing is formatted as ext4.** The device is filled with random bytes, because a new encrypted volume does not read as zeros.
+- **A device that holds a filesystem keeps it.** This is what a replaced host finds.
+- **A device whose filesystem has lost its start is not formatted,** and the script says that the filesystem looks damaged. The test overwrites the first superblock and what lies behind it, and leaves the first copy of the superblock.
+- **A device that holds nothing and cannot be read at its end is not formatted,** and the script says that it cannot be read.
+
+The **Backend container smoke** CI job runs the three scripts and the worker bundle tests against the Linux build. None of the scripts reaches a real host, so the public certificate and the rest of the host's first boot are seen only on AWS.
 
 These checks make no model-provider calls. After deploying, send one real chat that uses a tool, such as recording a food.

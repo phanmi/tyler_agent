@@ -3,9 +3,9 @@
 # So a new data volume gets its filesystem, and a replaced host keeps the existing data.
 #
 # A new encrypted volume does not read as zeros, so what tells a blank volume is that blkid finds
-# no signature on it. blkid finds none either on a filesystem whose first superblock is damaged.
-# So a volume without a signature is formatted only when no copy of an ext4 superblock was found
-# on it.
+# no signature on it. blkid finds none either on a volume that it cannot read, and on a
+# filesystem whose first superblock is damaged. So a volume without a signature is formatted only
+# after every byte of it was read, and no copy of an ext4 superblock was found on it.
 #
 # The host runs this once, on its first boot: Terraform puts this file into
 # infra/aws/bootstrap.sh.tftpl. test-format-blank-volume-on-host.sh runs it against devices that
@@ -17,8 +17,6 @@ set -euo pipefail
 readonly USAGE="Usage: format-blank-volume-on-host.sh <device>"
 readonly DEVICE="${1:?$USAGE}"
 
-# How much of the volume is read before it is probed.
-readonly READ_CHECK_BYTES=1048576
 # What blkid's probe exits with, as blkid(8) says: a signature of a filesystem, of a partition
 # table or of the like was found, or none was.
 readonly PROBE_FOUND_SIGNATURE=0
@@ -37,13 +35,6 @@ fail() {
     exit 1
 }
 
-# The probe finds no signature on a volume that cannot be read, as on a blank one. So the volume
-# is read first, and one that cannot be read is never taken for a blank one.
-require_readable_volume() {
-    head --bytes="$READ_CHECK_BYTES" "$DEVICE" >/dev/null \
-        || fail "${DEVICE} cannot be read, so it was not formatted"
-}
-
 # Succeeds when blkid finds a signature in the volume from the given byte on, and fails when it
 # finds none.
 # Usage: holds_signature_from <byte>
@@ -55,6 +46,13 @@ holds_signature_from() {
         "$PROBE_FOUND_NOTHING") return 1 ;;
         *) fail "blkid could not tell what ${DEVICE} holds from byte $1 on (exit ${status}), so it was not formatted" ;;
     esac
+}
+
+# blkid reads the volume in several places, and reports a read that failed as no signature. When
+# every byte can be read, that is not why it found none. This takes as long as reading the
+# volume once, and only a volume without a signature gets here.
+require_readable_volume() {
+    cat "$DEVICE" >/dev/null || fail "${DEVICE} cannot be read in full, so it was not formatted"
 }
 
 # e2fsck can still repair a filesystem whose first superblock is damaged, from a copy of the
@@ -74,11 +72,11 @@ format_volume() {
 }
 
 main() {
-    require_readable_volume
     if holds_signature_from 0; then
         echo "${DEVICE} holds a filesystem or another signature, so it was not formatted"
         return 0
     fi
+    require_readable_volume
     require_no_superblock_copy
     format_volume
 }
