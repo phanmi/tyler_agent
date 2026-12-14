@@ -13,6 +13,9 @@
 #
 # Usage: test-format-blank-volume-on-host.sh
 set -euo pipefail
+# The devices are made inside $(...), where bash does not stop on an error unless it is told to.
+# Without this, a case would go on with a device that could not be made.
+shopt -s inherit_errexit
 
 FORMAT_SCRIPT="$(dirname "${BASH_SOURCE[0]}")/format-blank-volume-on-host.sh"
 readonly FORMAT_SCRIPT
