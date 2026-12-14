@@ -63,7 +63,7 @@ The web folder has two parts:
 
 Create the infrastructure first, following [infra/aws](../../infra/aws/README.md). Then start a deployment from the **Deploy** workflow on the GitHub Actions page, or with `gh workflow run deploy.yml --ref main`. It only runs from `main`.
 
-The workflow builds the image, runs the container smoke test, pushes the image to ECR, and runs `deploy/deploy-on-host.sh` on the host through SSM. [AWS deployment design](AWS_DEPLOYMENT_DESIGN.md) goes through the same release by hand, command by command, and gives the reasons for the design. One image is one version of the page, of Caddy's configuration and of the backend. The script:
+The workflow builds the image, runs the container smoke test, pushes the image to ECR, and runs `deploy/deploy-on-host.sh` on the host through SSM. [AWS deployment design](AWS_DEPLOYMENT_DESIGN.md) goes through the same release by hand, command by command, has the commands for checking the server and reading its logs, and gives the reasons for the design. One image is one version of the page, of Caddy's configuration and of the backend. The script:
 
 1. Pulls the image, and copies its web folder to the host, beside the one in use. It writes the image's name into the copy.
 2. Puts the new web folder in place, and has Caddy load its configuration. Caddy is not started again, and the old container still runs.

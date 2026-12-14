@@ -2,7 +2,7 @@
 
 [Cloud deployment](CLOUD_DEPLOYMENT.md) | [AWS infrastructure](../../infra/aws/README.md)
 
-The **Deploy** workflow puts a new version of Tyler on the server. This document goes through the same release as a person would do it by hand. Then it says how the workflow and its scripts are designed, and why.
+The **Deploy** workflow puts a new version of Tyler on the server. This document goes through the same release as a person would do it by hand. Then it has the commands for checking the server and reading its logs by hand. Last, it says how the workflow and its scripts are designed, and why.
 
 To deploy, use the workflow, as [Deploying to AWS](CLOUD_DEPLOYMENT.md#deploying-to-aws) says. The steps by hand are here to show what the workflow does. Their commands are the ones that the workflow and its scripts run, with the scripts' constants written out. The tests run the scripts, and not this sequence.
 
@@ -181,8 +181,6 @@ TIME_ZONE=America/New_York
     docker image prune --all --force
     ```
 
-Then send one real chat that uses a tool, such as recording a food. No step above calls a model provider.
-
 #### When the new backend does not answer
 
 14. **Go back to the previous version.** First remove the backend that failed:
@@ -199,6 +197,22 @@ Then send one real chat that uses a tool, such as recording a food. No step abov
 
     This brings back the page and the image, and not the data: what the failed backend wrote stays on the volume.
 
+### From anywhere: check the release
+
+15. **Check that the server answers,** whichever way the release ended. The workflow does not do this step: the script asks the backend on the host itself, and nothing asks through the public address.
+
+    ```shell
+    # The server's address. `terraform output api_url`, in infra/aws, prints it.
+    URL=https://api.example.com
+
+    curl --silent --max-time 15 --output /dev/null --write-out '%{http_code}\n' "$URL/"
+    curl --silent --max-time 15 --output /dev/null --write-out '%{http_code}\n' "$URL/api/llm/settings"
+    ```
+
+    The first command prints `200` for the page. The second prints `401`: the backend answers, and asks for the token, which the request did not send. [Check the server and read its logs by hand](#check-the-server-and-read-its-logs-by-hand) says what other answers mean, and where to look then.
+
+    Then send one real chat that uses a tool, such as recording a food. No step above calls a model provider.
+
 ### What the workflow and its scripts add to these steps
 
 - **Nobody opens a shell on the host or holds an AWS key.** [The workflow](#the-workflow-deployyml) signs in for one run, and [the script reaches the host through SSM](#sending-the-script-send-deploy-to-hostsh).
@@ -206,6 +220,138 @@ Then send one real chat that uses a tool, such as recording a food. No step abov
 - **A release that was stopped on the way is rolled back** at the start of the next one, as [A release that was cut off](#a-release-that-was-cut-off) says.
 - **A failure ends in a message that says what was put back,** and in a failed workflow.
 - **The same script is run by a test** against real Docker, where these failures are made to happen.
+
+## Check the server and read its logs by hand
+
+Nothing watches the server: Terraform sets up no alarm. A person looks, and this is how, from the outside in. Every command here reads, and changes nothing.
+
+### From anywhere: does the server answer?
+
+These are the two commands of step 15.
+
+```shell
+# The server's address. `terraform output api_url`, in infra/aws, prints it.
+URL=https://api.example.com
+
+curl --silent --max-time 15 --output /dev/null --write-out '%{http_code}\n' "$URL/"
+curl --silent --max-time 15 --output /dev/null --write-out '%{http_code}\n' "$URL/api/llm/settings"
+```
+
+| The page | The API | What it means | Where to look next |
+|---|---|---|---|
+| `200` | `401` | Everything is up. Caddy serves the page, and the backend answers: it asks for the token, which the request did not send. | Nowhere. |
+| `200` | `502` | Caddy runs, and the backend does not answer it. | [The containers](#on-the-host), and the `tyler-backend` stream of [the logs](#the-logs). |
+| `503` | `503` | The host has had no release since it was made. Caddy answers `Tyler is not deployed yet`. | Deploy. |
+| `000` | `000` | Nothing answered. Caddy does not run, the host is stopped, or its first boot did not end. | [The host](#from-a-machine-with-the-aws-cli-the-host), and then the containers. |
+
+### From a machine with the AWS CLI: the host
+
+```shell
+# An example. Use the region of the deployment, which is AWS_REGION in .github/workflows/deploy.yml.
+export AWS_REGION=us-east-2
+
+HOST="$(aws ec2 describe-instances \
+    --filters "Name=tag:Name,Values=tyler-host" "Name=instance-state-name,Values=running" \
+    --query 'Reservations[].Instances[].InstanceId' --output text)"
+echo "$HOST"
+
+aws ec2 describe-instance-status --instance-ids "$HOST" \
+    --query 'InstanceStatuses[].[InstanceState.Name,SystemStatus.Status,InstanceStatus.Status]' --output text
+
+aws ssm describe-instance-information --filters "Key=InstanceIds,Values=$HOST" \
+    --query 'InstanceInformationList[].[PingStatus,LastPingDateTime]' --output text
+```
+
+- **The first command finds the host as a release does:** by its tag, among the running instances. When it prints nothing, no such instance runs, and a release would stop with `no running instance is tagged Name=tyler-host`.
+- **The second prints `running ok ok`** for an instance that runs and passes the two status checks of AWS.
+- **The third prints `Online`** and a time, when the SSM agent on the host is connected. Only then can a release or a session reach the host.
+
+### The logs
+
+Both containers write to the CloudWatch log group `/tyler/containers`, which keeps a line for 14 days by default.
+
+| Stream | What it holds |
+|---|---|
+| `tyler-backend` | The backend's log. |
+| `caddy` | Caddy's log, as JSON lines. A request that went well has no line: Caddy writes a request only with an error that it reports. What `caddy reload` printed in a release is here too. |
+
+```shell
+# The last 30 minutes of each stream. --since also takes hours, days and weeks, as 2h, 1d and 1w.
+aws logs tail /tyler/containers --log-stream-names tyler-backend --since 30m
+aws logs tail /tyler/containers --log-stream-names caddy --since 30m
+
+# Stay on the log, and print new lines as they come. Ctrl+C ends it.
+aws logs tail /tyler/containers --log-stream-names tyler-backend --follow
+
+# Only the lines that hold a word.
+aws logs tail /tyler/containers --log-stream-names tyler-backend --since 1d --filter-pattern ERROR
+```
+
+- **Each line starts with the time that AWS got it, in UTC, and the stream's name.** The backend's own time follows, in the server's time zone.
+- **The log is private to the AWS account, and the repository is public.** Read a part of the log before you paste it into an issue. At the level INFO it holds no chat content, and at DEBUG it does.
+- **The backend also writes its log to the data volume,** into `/var/lib/tyler/backend/logs` on the host.
+
+### The last release
+
+```shell
+gh run list --workflow deploy.yml --limit 5
+# With the ID of a run that failed, from the list.
+gh run view RUN_ID --log-failed
+```
+
+The step "Deploy on the host" of a run holds what the script printed on the host. SSM has the same, for each command that it ran there:
+
+```shell
+aws ssm list-commands --instance-id "$HOST" --max-items 5 \
+    --query 'Commands[].[CommandId,RequestedDateTime,Status]' --output table
+# With the ID of a command, from the list.
+aws ssm get-command-invocation --instance-id "$HOST" --command-id COMMAND_ID \
+    --query '[Status,StandardOutputContent,StandardErrorContent]' --output text
+```
+
+| The workflow stops at | It says | Where to look |
+|---|---|---|
+| Check the branch and settings | `Deployments run only from main.` or `Set the TIME_ZONE repository variable.` | The branch that the run was started from, and step 6 of [infra/aws](../../infra/aws/README.md). |
+| Smoke-test the backend image | `FAILED:` and a reason, with the end of its containers' output | The image. Nothing has reached AWS. |
+| Sign in to AWS | `Not authorized to perform sts:AssumeRoleWithWebIdentity` | The repository that the role names: step 5 of [infra/aws](../../infra/aws/README.md). |
+| Deploy on the host | `no running instance is tagged Name=tyler-host` | [The host](#from-a-machine-with-the-aws-cli-the-host). |
+| Deploy on the host | `another deployment is still running on the host` | A release that has not ended. A cancelled workflow leaves its command running on the host. |
+| Deploy on the host | `/var/lib/tyler is not mounted` | The data volume, [on the host](#on-the-host). |
+| Deploy on the host | `the caddy container is not running` | The `caddy` stream. Nothing was changed. |
+| Deploy on the host | `Caddy did not load the new configuration` | The `caddy` stream. The backend was not touched, and the message says whether the previous page is back. |
+| Deploy on the host | `the new image did not become healthy` | The `tyler-backend` stream. The message says whether the previous version runs again. |
+| Deploy on the host | `the deployment on the host ended with status: TimedOut`, or `no result` | The host's connection to SSM. The host did not pick the command up, or the script did not end in its 20 minutes. |
+
+[Deploying to AWS](CLOUD_DEPLOYMENT.md#deploying-to-aws) says what the host serves after each of these, and what the next release does about it.
+
+### On the host
+
+The host has no SSH. There are two ways in, and both go through SSM:
+
+- **A shell.** `aws ssm start-session --target "$HOST"` opens one. It needs the [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html) for the AWS CLI. Without the plugin, the EC2 console opens a shell in the browser: select the instance, choose Connect, and then Session Manager. The shell belongs to the user `ssm-user` and not to root, so put `sudo` in front of the commands below.
+- **One command, without a shell.** This is how a release runs its script, and the command runs as root. The second command may need a moment before it has the result.
+
+  ```shell
+  command_id="$(aws ssm send-command --instance-ids "$HOST" --document-name AWS-RunShellScript \
+      --parameters 'commands=["docker ps --all"]' --query Command.CommandId --output text)"
+  aws ssm get-command-invocation --instance-id "$HOST" --command-id "$command_id" \
+      --query '[Status,StandardOutputContent,StandardErrorContent]' --output text
+  ```
+
+| The question | The command | A healthy answer |
+|---|---|---|
+| Do both containers run? | `docker ps --all` | `caddy` and `tyler-backend`, both with the status `Up`. |
+| Has the backend crashed? | `docker inspect --format '{{.State.Status}} {{.RestartCount}} {{.State.StartedAt}}' tyler-backend` | `running`, a count of restarts that does not grow, and the time of the backend's last start. |
+| Which version runs? | `cat /opt/tyler/web/image` and `docker inspect --format '{{.Config.Image}}' tyler-backend` | The same image name twice: the page and the backend are of one release. |
+| Was a release cut off? | `ls /opt/tyler` | Only `web`. A `web.previous` means that a release was stopped on the way. |
+| Is the data volume mounted? | `mountpoint /var/lib/tyler` | `/var/lib/tyler is a mountpoint` |
+| Is there room on the disks? | `df -h / /var/lib/tyler` | Room on both: the root disk holds the images, and the data volume the data. |
+| Is there memory left? | `free -m` and `docker stats --no-stream` | Memory in the column `available`. |
+| Does the backend answer on the host itself? | The commands of steps 6 and 12 | `200` |
+| Did the first boot end? | `tail -n 30 /var/log/cloud-init-output.log` | No line that starts with `The first boot stopped:`. |
+| Does Docker run? | `systemctl status docker --no-pager` | `active (running)` |
+
+What to do about an answer that is not healthy is in two places. [Deploying to AWS](CLOUD_DEPLOYMENT.md#deploying-to-aws) has a release that failed or was cut off. [Replace the host](../../infra/aws/README.md#replace-the-host) has a host whose first boot or whose Caddy has to be made again.
 
 ## How the deployment is designed
 
@@ -335,3 +481,5 @@ A release makes no Caddy container, makes no folder on the data volume, and inst
 - **It does not repair a release that was cut off by itself.** The next release does.
 - **It does not deploy an older version.** The workflow builds `main` as it is, and takes no image or commit as an input.
 - **It does not deploy on a merge.** A person starts every release.
+- **It does not check the server from outside.** The script asks the backend on the host itself, and nothing asks through the public address. Step 15 is a person's.
+- **It does not watch the server.** Terraform sets up no alarm, so a server that has stopped answering is found by the person who uses it, or with [the checks above](#check-the-server-and-read-its-logs-by-hand).
