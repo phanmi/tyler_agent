@@ -25,7 +25,7 @@ A release replaces the web folder and the backend container, and has Caddy load 
 What it needs:
 
 - **The infrastructure,** created as [infra/aws](../../infra/aws/README.md) says, and a host that has finished its first boot.
-- **A machine with Docker, the AWS CLI, bash and a checkout of `main`.**
+- **An x86-64 machine with Docker, the AWS CLI, bash and a checkout of `main`.** Docker builds the image for the machine that it runs on, and the host is x86-64. An image that was built on an ARM machine passes the smoke test there, and cannot start on the host.
 - **An AWS sign-in that may push to the registry and open a session on the host.** The workflow signs in as the role `tyler-deploy`, which only a workflow on `main` of the one repository can take. By hand, a person uses their own sign-in.
 - **A root shell on the host.** The host has no SSH. SSM Session Manager opens a shell on it, and `terraform output instance_id` prints the host to connect to. The `aws` commands on the host use the host's own role, `tyler-host`, which may pull the image and read the token.
 
@@ -50,6 +50,7 @@ These are the steps of `.github/workflows/deploy.yml`.
 4. **Push the image under a tag that was never used, and print its name with the digest.** The registry does not let a tag move, so every push needs a new one. The workflow makes the tag from the commit, the run and the attempt.
 
    ```shell
+   # An example. Use the region of the deployment, which is AWS_REGION in .github/workflows/deploy.yml.
    export AWS_REGION=us-east-2
    # Any tag that the registry does not have yet.
    IMAGE_TAG=by-hand-1
@@ -69,10 +70,14 @@ These are the steps of `.github/workflows/deploy.yml`.
 
 These are the steps of `deploy/deploy-on-host.sh`, in its order, as root. The workflow opens no shell: it sends the script to the host, and waits for its result.
 
-The script gets three values as its arguments. By hand, set them first:
+The script gets three values as its arguments. By hand, set them first. The region and the time zone are the deployment's own, and the two here are examples:
+
+- **The region** is `AWS_REGION` in `.github/workflows/deploy.yml`, as in step 4.
+- **The time zone** is the repository variable `TIME_ZONE`. On your machine, `gh variable get TIME_ZONE` prints it.
 
 ```shell
 IMAGE='<the name that step 4 printed>'
+# Examples. Use the deployment's own region and time zone.
 AWS_REGION=us-east-2
 TIME_ZONE=America/New_York
 ```
@@ -126,7 +131,16 @@ TIME_ZONE=America/New_York
        "caddy reload --config '/opt/tyler/web/caddy/Caddyfile.server' --adapter caddyfile >/proc/1/fd/2 2>&1"
    ```
 
-   When the last command fails, Caddy has kept the configuration that it runs. Then put the previous web folder back, as [step 14](#when-the-new-backend-does-not-answer) does, and stop: the backend was not touched.
+   When the last command fails, Caddy has kept the configuration that it runs. Then put the previous web folder back, have Caddy load it, and stop. The backend was not touched, and none of these commands touches it:
+
+   ```shell
+   rm -rf /opt/tyler/web.new
+   mv /opt/tyler/web /opt/tyler/web.new
+   mv /opt/tyler/web.previous /opt/tyler/web
+   rm -rf /opt/tyler/web.new
+   docker exec caddy sh -c \
+       "caddy reload --config '/opt/tyler/web/caddy/Caddyfile.server' --adapter caddyfile >/proc/1/fd/2 2>&1"
+   ```
 
 10. **Note the image to go back to,** which is the one that the previous web folder came out of. On a new host, no release has put that folder there, and it names no image.
 
@@ -171,20 +185,19 @@ Then send one real chat that uses a tool, such as recording a food. No step abov
 
 #### When the new backend does not answer
 
-14. **Go back to the previous version:** remove the backend that failed, put the previous web folder back, have Caddy load it, and start the image from step 10. Then wait for it as in step 12.
+14. **Go back to the previous version.** First remove the backend that failed:
 
     ```shell
     docker rm --force tyler-backend
-
-    rm -rf /opt/tyler/web.new
-    mv /opt/tyler/web /opt/tyler/web.new
-    mv /opt/tyler/web.previous /opt/tyler/web
-    rm -rf /opt/tyler/web.new
-    docker exec caddy sh -c \
-        "caddy reload --config '/opt/tyler/web/caddy/Caddyfile.server' --adapter caddyfile >/proc/1/fd/2 2>&1"
     ```
 
-    The image is started with the `docker run` command of step 11, with `"$previous"` in the place of `"$IMAGE"`. This brings back the page and the image, and not the data: what the failed backend wrote stays on the volume.
+    Then, in this order:
+
+    - **Put the previous web folder back, and have Caddy load it,** with the second block of step 9.
+    - **Start the image from step 10,** with the `docker run` command of step 11, and `"$previous"` in the place of `"$IMAGE"`.
+    - **Wait for it,** as in step 12.
+
+    This brings back the page and the image, and not the data: what the failed backend wrote stays on the volume.
 
 ### What the workflow and its scripts add to these steps
 
