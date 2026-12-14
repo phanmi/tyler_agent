@@ -5,7 +5,8 @@
 # A new encrypted volume does not read as zeros, so what tells a blank volume is that blkid finds
 # no signature on it. blkid finds none either on a volume that it cannot read, and on a
 # filesystem whose first superblock is damaged. So a volume without a signature is formatted only
-# after every byte of it was read, and no copy of an ext4 superblock was found on it.
+# after every byte of it was read, blkid then found no signature again, and no copy of an ext4
+# superblock was found on it.
 #
 # The host runs this once, on its first boot: Terraform puts this file into
 # infra/aws/bootstrap.sh.tftpl. test-format-blank-volume-on-host.sh runs it against devices that
@@ -48,11 +49,18 @@ holds_signature_from() {
     esac
 }
 
-# blkid reads the volume in several places, and reports a read that failed as no signature. When
-# every byte can be read, that is not why it found none. This takes as long as reading the
-# volume once, and only a volume without a signature gets here.
+# Reading every byte takes as long as reading the volume once.
 require_readable_volume() {
     cat "$DEVICE" >/dev/null || fail "${DEVICE} cannot be read in full, so it was not formatted"
+}
+
+# Succeeds when the volume holds a signature, and such a volume is not read in full. blkid reads
+# the volume in several places, and reports a read that failed as no signature. So finding none
+# counts only when every byte of the volume could be read, and blkid then finds none again.
+holds_signature() {
+    holds_signature_from 0 && return 0
+    require_readable_volume
+    holds_signature_from 0
 }
 
 # e2fsck can still repair a filesystem whose first superblock is damaged, from a copy of the
@@ -72,11 +80,10 @@ format_volume() {
 }
 
 main() {
-    if holds_signature_from 0; then
+    if holds_signature; then
         echo "${DEVICE} holds a filesystem or another signature, so it was not formatted"
         return 0
     fi
-    require_readable_volume
     require_no_superblock_copy
     format_volume
 }
