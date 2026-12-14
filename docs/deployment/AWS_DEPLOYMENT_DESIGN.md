@@ -360,7 +360,7 @@ The host has no SSH. There are two ways in, and both go through SSM:
 | Is the data volume mounted? | `mountpoint /var/lib/tyler` | `/var/lib/tyler is a mountpoint` |
 | Is there room on the disks? | `df -h / /var/lib/tyler` | Room on both: the root disk holds the images, and the data volume the data. |
 | Is there memory left? | `free -m` and `docker stats --no-stream` | Memory in the column `available`. |
-| Does the backend answer on the host itself? | The commands of steps 6 and 12, which need no `sudo` | `200` |
+| Does the backend answer on the host itself? | The commands of step 6, and the `curl` command of step 12. These need no `sudo`. The other command of step 12 is the one of the second row. | `200` |
 | Did the first boot end? | `tail -n 30 /var/log/cloud-init-output.log` | No line that starts with `The first boot stopped:`. |
 | Does Docker run? | `systemctl status docker --no-pager` | `active (running)` |
 
