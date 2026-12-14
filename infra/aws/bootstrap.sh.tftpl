@@ -13,8 +13,18 @@ readonly WEB_ROOT="/opt/tyler"
 readonly DEVICE_WAIT_SECONDS=300
 readonly DEVICE_POLL_SECONDS=2
 
+# cloud-init says only that this script failed. So when the script ends on a failure, it names
+# the command that it ended on, in /var/log/cloud-init-output.log with the rest of what it
+# prints. Of a command that takes a script as its input, the first line is enough.
+# Usage: report_failed_command <the command that was running when the script ended>
+report_failed_command() {
+    local status=$?
+    ((status == 0)) || echo "The first boot stopped: \"$${1%%$'\n'*}\" ended with exit $status" >&2
+}
+trap 'report_failed_command "$BASH_COMMAND"' EXIT
+
 install_packages() {
-    dnf install --assumeyes docker diffutils
+    dnf install --assumeyes docker
     systemctl enable --now docker
 }
 
