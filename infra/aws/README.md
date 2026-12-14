@@ -27,6 +27,14 @@ Terraform state is kept in this directory and ignored by Git. It holds no secret
 
    An AWS account can hold only one GitHub OIDC provider. If yours already has one, run `terraform import aws_iam_openid_connect_provider.github <its ARN>` first, and make sure the plan does not remove an audience something else relies on.
 
+   The deploy role lets the main branch of one repository in: the one that `github_subject_prefix` names, which by default is this repository. For a fork, print the fork's own value, and pass it to `terraform apply` with a second `-var`:
+
+   ```shell
+   gh api repos/OWNER/NAME/actions/oidc/customization/sub --jq .sub_claim_prefix
+   ```
+
+   GitHub writes a repository into its tokens in one of [two forms](https://docs.github.com/en/actions/reference/security/oidc): with the numeric IDs of the owner and of the repository, as `repo:OWNER@123456/NAME@456789`, or without them, as `repo:OWNER/NAME`. The command prints the form that the repository's tokens have, and the role accepts only that one. The value changes when the repository is renamed or transferred, and when an older repository moves to the form with IDs. Until the role has the new value, the "Sign in to AWS" step of a deployment fails with `Not authorized to perform sts:AssumeRoleWithWebIdentity`.
+
 6. Give the deploy workflow its settings, using your own [time zone](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones). The role ARN is a secret only to keep the account ID out of the public workflow logs.
 
    ```shell

@@ -15,10 +15,17 @@ variable "region" {
   default     = "us-east-2"
 }
 
-variable "github_repository" {
-  description = "GitHub repository, as owner/name, whose main branch can deploy."
+variable "github_subject_prefix" {
+  description = "Start of the subject in the tokens that GitHub gives the workflows of the repository whose main branch can deploy. `gh api repos/OWNER/NAME/actions/oidc/customization/sub --jq .sub_claim_prefix` prints it."
   type        = string
-  default     = "phanmi/tyler_agent"
+  default     = "repo:phanmi@40930834/tyler_agent@1353260075"
+
+  # The value is "repo:", the owner, a slash and the repository, each with or without its numeric
+  # ID. A colon after them would start the branch, which deploy.tf adds.
+  validation {
+    condition     = can(regex("^repo:[^:/]+/[^:/]+$", var.github_subject_prefix))
+    error_message = "The value of github_subject_prefix must be \"repo:\", the owner, a slash and the repository, as GitHub writes them in its tokens, with no branch after them. An example is repo:octo-org@123456/octo-repo@456789. To print the value of a repository, run \"gh api repos/OWNER/NAME/actions/oidc/customization/sub --jq .sub_claim_prefix\"."
+  }
 }
 
 variable "instance_type" {
