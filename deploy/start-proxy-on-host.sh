@@ -4,8 +4,8 @@
 # Caddy load its configuration again.
 #
 # The host runs this once, on its first boot: Terraform puts this file into
-# infra/aws/bootstrap.sh.tftpl. The two test scripts in this folder run it too, so that they test
-# Caddy as the host starts it.
+# infra/aws/bootstrap.sh.tftpl. smoke-test-image.sh and test-deploy-on-host.sh run it too, so
+# that they test Caddy as the host starts it.
 #
 # Usage: start-proxy-on-host.sh <container> <web-root> <caddy-image> <network> <site-host>
 #            <backend-address> [docker run option...]

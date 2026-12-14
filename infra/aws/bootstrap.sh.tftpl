@@ -12,7 +12,6 @@ readonly PROXY_CONTAINER="caddy"
 readonly WEB_ROOT="/opt/tyler"
 readonly DEVICE_WAIT_SECONDS=300
 readonly DEVICE_POLL_SECONDS=2
-readonly BLANK_CHECK_BYTES=1048576
 
 install_packages() {
     dnf install --assumeyes docker diffutils
@@ -28,12 +27,16 @@ wait_for_data_device() {
     done
 }
 
-# Formats only a volume that reads as zeros, so a replaced host keeps the existing data.
-# cmp fails on a read error, so an unreadable volume is never mistaken for a blank one.
+# Terraform puts deploy/format-blank-volume-on-host.sh between the two FORMAT_VOLUME lines. That
+# script formats only a volume that holds nothing, so a replaced host keeps the existing data.
+# Its test runs the same script.
+format_blank_data_volume() {
+    bash -s -- "$DATA_DEVICE" <<'FORMAT_VOLUME'
+${format_volume_script}
+FORMAT_VOLUME
+}
+
 mount_data_volume() {
-    if cmp --silent --bytes="$BLANK_CHECK_BYTES" "$DATA_DEVICE" /dev/zero; then
-        mkfs.ext4 "$DATA_DEVICE"
-    fi
     mkdir -p "$DATA_MOUNT"
     local uuid
     uuid="$(blkid -s UUID -o value "$DATA_DEVICE")"
@@ -65,5 +68,6 @@ START_PROXY
 
 install_packages
 wait_for_data_device
+format_blank_data_volume
 mount_data_volume
 start_https_proxy
