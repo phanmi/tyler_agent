@@ -27,7 +27,7 @@ What it needs:
 - **The infrastructure,** created as [infra/aws](../../infra/aws/README.md) says, and a host that has finished its first boot.
 - **An x86-64 machine with Docker, the AWS CLI, bash and a checkout of `main`.** Docker builds the image for the machine that it runs on, and the host is x86-64. An image that was built on an ARM machine passes the smoke test there, and cannot start on the host.
 - **An AWS sign-in that may push to the registry and open a session on the host.** The workflow signs in as the role `tyler-deploy`, which only a workflow on `main` of the one repository can take. By hand, a person uses their own sign-in.
-- **A root shell on the host.** The host has no SSH. SSM Session Manager opens a shell on it, and `terraform output instance_id` prints the host to connect to. The `aws` commands on the host use the host's own role, `tyler-host`, which may pull the image and read the token.
+- **A root shell on the host.** The host has no SSH. SSM Session Manager opens a shell on it, as [On the host](#on-the-host) says, and `terraform output instance_id` prints the host to connect to. That shell belongs to the user `ssm-user`, and `sudo -i` makes it root's. The `aws` commands on the host use the host's own role, `tyler-host`, which may pull the image and read the token.
 
 ### On your machine: build, test and push
 
@@ -70,7 +70,18 @@ These are the steps of `.github/workflows/deploy.yml`.
 
 These are the steps of `deploy/deploy-on-host.sh`, in its order, as root. The workflow opens no shell: it sends the script to the host, and waits for its result.
 
-The script gets three values as its arguments. By hand, set them first. The region and the time zone are the deployment's own, and the two here are examples:
+By hand, become root once, before anything else:
+
+```shell
+sudo -i
+```
+
+A `sudo` in front of each command is not enough for these steps:
+
+- **`sudo` gives a command a new environment,** without the token that step 6 reads. The `docker run` of step 11 would then pass on no token, and the backend refuses to start without one.
+- **A redirect is made by the shell, and not by the command.** The last line of step 8 would write its file as `ssm-user`, which may not write there.
+
+The script gets three values as its arguments. By hand, set them in the root shell. The region and the time zone are the deployment's own, and the two here are examples:
 
 - **The region** is `AWS_REGION` in `.github/workflows/deploy.yml`, as in step 4.
 - **The time zone** is the repository variable `TIME_ZONE`. On your machine, `gh variable get TIME_ZONE` prints it.
@@ -196,6 +207,8 @@ TIME_ZONE=America/New_York
     - **Wait for it,** as in step 12.
 
     This brings back the page and the image, and not the data: what the failed backend wrote stays on the volume.
+
+    **On a host's first release, step 10 found no image,** and `previous` is empty. Then stop after the first of the three: there is no image to start. The page from before is back, which answers `Tyler is not deployed yet`, and the host has no backend, as before the release. The script stops there too, and says that there is no previous image.
 
 ### From anywhere: check the release
 
@@ -347,7 +360,7 @@ The host has no SSH. There are two ways in, and both go through SSM:
 | Is the data volume mounted? | `mountpoint /var/lib/tyler` | `/var/lib/tyler is a mountpoint` |
 | Is there room on the disks? | `df -h / /var/lib/tyler` | Room on both: the root disk holds the images, and the data volume the data. |
 | Is there memory left? | `free -m` and `docker stats --no-stream` | Memory in the column `available`. |
-| Does the backend answer on the host itself? | The commands of steps 6 and 12 | `200` |
+| Does the backend answer on the host itself? | The commands of steps 6 and 12, which need no `sudo` | `200` |
 | Did the first boot end? | `tail -n 30 /var/log/cloud-init-output.log` | No line that starts with `The first boot stopped:`. |
 | Does Docker run? | `systemctl status docker --no-pager` | `active (running)` |
 
